@@ -1,0 +1,23 @@
+{
+  "name": "leash-lane",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Leash Lane — a dog-walking runner where the dog sets the pace.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.0.0",
+    "vitest": "^5.1.2"
+  }
+}

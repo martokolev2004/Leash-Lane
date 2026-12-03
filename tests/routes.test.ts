@@ -9,9 +9,9 @@ import { Bot, runBot, type BranchPolicy } from '../src/core/autopilot';
 
 const LAYOUTS: FixedLayout[] = [...INTRO_LAYOUTS, TRIAL_LAYOUT];
 
-function play(layout: FixedLayout, dog: DogId, policy: BranchPolicy, tutorial = false) {
-  const route = new Route(fixedLayoutSource(layout, 7, tutorial));
-  const sim = new RunSim({ route, dog: DOGS[dog], mode: 'intro', tutorial });
+function play(layout: FixedLayout, dog: DogId, policy: BranchPolicy, tutorial = false, life = false, seed = 7) {
+  const route = new Route(fixedLayoutSource(layout, seed, tutorial, life));
+  const sim = new RunSim({ route, dog: DOGS[dog], mode: 'intro', tutorial, seed });
   const bot = new Bot(policy);
   runBot(sim, bot);
   return { sim, bot, route };
@@ -21,11 +21,18 @@ describe('route geometry', () => {
   it('keeps every corridor wide enough for the walker', () => {
     const minWidth = 2 * TUNING.human.radius + 1.2;
     for (const layout of LAYOUTS) {
-      const route = new Route(fixedLayoutSource(layout, 1, true));
+      const route = new Route(fixedLayoutSource(layout, 1, true, false));
       route.ensure(1e6);
       for (let s = 0; s < route.length; s += 0.25) {
         for (const iv of route.freeIntervals(s)) expect(iv.b - iv.a, `${layout.id} at s=${s}`).toBeGreaterThanOrEqual(minWidth);
       }
+      // Sidewalks never contain parked cars, trees or lamp posts.
+      for (const seg of route.segments)
+        for (const o of seg.obstacles)
+          if (o.kind === 'car' || o.kind === 'tree' || o.kind === 'lamp') {
+            if (seg.data.openings.length && Math.abs(o.x) > 8.5) continue;
+            expect(Math.abs(o.x) + o.w / 2, `${layout.id} ${o.kind} at ${o.s}`).toBeLessThanOrEqual(5.05);
+          }
     }
   });
 
@@ -47,31 +54,39 @@ describe('route geometry', () => {
 describe('every advertised branch is reachable', () => {
   for (const layout of LAYOUTS) {
     for (const dog of ['mixed', 'beagle'] as DogId[]) {
-      for (const policy of ['left', 'right', 'dog'] as BranchPolicy[]) {
+      for (const policy of ['left', 'right', 'dog', 'stay'] as BranchPolicy[]) {
         it(`${layout.id} with ${dog}, taking the ${policy} branch`, () => {
-          const { sim, bot } = play(layout, dog, policy);
-          expect(sim.ended?.reason, `hits=${sim.hits} label=${sim.ended?.label}`).toBe('finish');
-          expect(sim.hits).toBe(0);
-          expect(bot.choices.size).toBeGreaterThan(0);
+          const { sim } = play(layout, dog, policy);
+          expect(sim.ended?.reason, `hits=${sim.hits} label=${sim.ended?.label} at ${sim.distance.toFixed(0)}`).toBe('finish');
+          expect(sim.hits, `at ${sim.distance}`).toBe(0);
+        });
+      }
+      for (const policy of ['stay', 'dog'] as BranchPolicy[]) {
+        it(`${layout.id} with ${dog} in traffic (${policy})`, () => {
+          for (const seed of [3, 11, 29]) {
+            const { sim } = play(layout, dog, policy, false, true, seed);
+            expect(sim.ended?.reason, `seed ${seed}: ${sim.ended?.label} at ${sim.distance.toFixed(0)}`).toBe('finish');
+            expect(sim.hits, `seed ${seed}`).toBeLessThanOrEqual(1);
+          }
         });
       }
     }
   }
 
   it('the tutorial version of the first walk can be finished cleanly', () => {
-    const { sim } = play(INTRO_LAYOUTS[0], 'mixed', 'dog', true);
+    const { sim } = play(INTRO_LAYOUTS[0], 'mixed', 'dog', true, true);
     expect(sim.ended?.reason).toBe('finish');
     expect(sim.hits).toBe(0);
   });
 
   it('free run segments can be traversed for a long distance', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
-      for (const policy of ['left', 'right'] as BranchPolicy[]) {
+      for (const policy of ['stay', 'dog'] as BranchPolicy[]) {
         const route = new Route(freeRunSource(seed));
-        const sim = new RunSim({ route, dog: DOGS.mixed, mode: 'free', tutorial: false });
+        const sim = new RunSim({ route, dog: DOGS.mixed, mode: 'free', tutorial: false, seed });
         runBot(sim, new Bot(policy), 160);
         expect(sim.ended, `seed ${seed} ${policy}: ${sim.ended?.reason} ${sim.ended?.label} at ${sim.distance}`).toBeNull();
-        expect(sim.hits, `seed ${seed}`).toBe(0);
+        expect(sim.hits, `seed ${seed}`).toBeLessThanOrEqual(1);
       }
     }
   });

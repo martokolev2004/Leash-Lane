@@ -91,6 +91,14 @@ export class Sfx {
   fail(): void {
     this.tone(330, 0.25, 'triangle', 0.25, 220);
   }
+  honk(): void {
+    this.tone(415, 0.32, 'square', 0.12);
+    this.tone(349, 0.32, 'square', 0.1);
+  }
+  bump(): void {
+    this.noise(0.1, 0.3, 700);
+    this.tone(220, 0.12, 'sine', 0.25, 160);
+  }
   click(): void {
     this.tone(660, 0.05, 'square', 0.08);
   }

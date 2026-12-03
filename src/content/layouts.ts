@@ -24,7 +24,7 @@ export const INTRO_LAYOUTS: FixedLayout[] = [
   {
     id: 'intro-A',
     steps: [
-      { segment: 'kiosk_start', tutorial: true },
+      { segment: 'apartment_street', tutorial: true },
       { segment: 'crates', tutorial: true },
       { segment: 'scaffold', tutorial: true },
       { segment: 'green_gate' },
@@ -35,9 +35,9 @@ export const INTRO_LAYOUTS: FixedLayout[] = [
   {
     id: 'intro-B',
     steps: [
-      { segment: 'kiosk_start', mirror: true },
+      { segment: 'apartment_street' },
+      { segment: 'park_edge' },
       { segment: 'crates' },
-      { segment: 'delivery_lane' },
       { segment: 'bakery_corner', mirror: true },
       { segment: 'cafe_turn', mirror: true },
       { segment: 'market_finish' },
@@ -46,21 +46,21 @@ export const INTRO_LAYOUTS: FixedLayout[] = [
   {
     id: 'intro-C',
     steps: [
-      { segment: 'kiosk_start' },
+      { segment: 'apartment_street' },
       { segment: 'scaffold' },
-      { segment: 'green_gate', mirror: true },
-      { segment: 'park_edge' },
+      { segment: 'green_gate' },
       { segment: 'quiet_straight' },
+      { segment: 'park_edge' },
       { segment: 'market_finish' },
     ],
   },
 ];
 
-/** Milo's trial: the bakery corner and the green gate on the way to Market Square. */
+/** Milo's trial: the bakery across the street, then the green gate, to Market Square. */
 export const TRIAL_LAYOUT: FixedLayout = {
   id: 'trial-milo',
   steps: [
-    { segment: 'kiosk_start' },
+    { segment: 'apartment_street' },
     { segment: 'bakery_corner' },
     { segment: 'crates' },
     { segment: 'green_gate' },
@@ -73,19 +73,18 @@ export const TRIAL_LAYOUT: FixedLayout = {
 export const FREE_RUN_POOL: { segment: string; weight: number; canMirror: boolean; hasShortcut: boolean }[] = [
   { segment: 'green_gate', weight: 3, canMirror: true, hasShortcut: true },
   { segment: 'bakery_corner', weight: 3, canMirror: true, hasShortcut: false },
-  { segment: 'delivery_lane', weight: 2, canMirror: true, hasShortcut: true },
-  { segment: 'crates', weight: 2, canMirror: true, hasShortcut: false },
-  { segment: 'scaffold', weight: 1.5, canMirror: false, hasShortcut: false },
-  { segment: 'cafe_turn', weight: 2, canMirror: true, hasShortcut: false },
   { segment: 'park_edge', weight: 2, canMirror: true, hasShortcut: false },
+  { segment: 'crates', weight: 2, canMirror: true, hasShortcut: false },
+  { segment: 'scaffold', weight: 1.5, canMirror: true, hasShortcut: false },
+  { segment: 'cafe_turn', weight: 2, canMirror: true, hasShortcut: false },
   { segment: 'quiet_straight', weight: 1.5, canMirror: true, hasShortcut: false },
-  { segment: 'market_pass', weight: 1.5, canMirror: false, hasShortcut: false },
+  { segment: 'market_pass', weight: 1, canMirror: false, hasShortcut: false },
 ];
 
 /** A source of segments for a route. Returns null when the route is complete. */
 export type SegmentSource = (index: number) => SegmentData | null;
 
-export function fixedLayoutSource(layout: FixedLayout, seed: number, tutorial: boolean): SegmentSource {
+export function fixedLayoutSource(layout: FixedLayout, seed: number, tutorial: boolean, life = true): SegmentSource {
   const rand = makeRng(seed);
   return (index) => {
     const step = layout.steps[index];
@@ -96,6 +95,7 @@ export function fixedLayoutSource(layout: FixedLayout, seed: number, tutorial: b
       tutorial: tutorial && !!step.tutorial,
       difficulty: 0,
       rand,
+      life,
     });
   };
 }
@@ -105,12 +105,12 @@ export function fixedLayoutSource(layout: FixedLayout, seed: number, tutorial: b
  * apartment street; after that segments are drawn by weight, never repeating
  * the previous one. Shortcuts are open most of the time so a missed one comes back soon.
  */
-export function freeRunSource(seed: number): SegmentSource {
+export function freeRunSource(seed: number, life = true): SegmentSource {
   const rand = makeRng(seed);
-  let last = 'kiosk_start';
+  let last = 'apartment_street';
   return (index) => {
     if (index === 0) {
-      return buildSegment('kiosk_start', { mirror: rand() < 0.5, shortcutOpen: true, tutorial: false, difficulty: 0, rand });
+      return buildSegment('apartment_street', { mirror: false, shortcutOpen: true, tutorial: false, difficulty: 0, rand, life });
     }
     const options = FREE_RUN_POOL.filter((p) => p.segment !== last);
     const total = options.reduce((a, p) => a + p.weight, 0);
@@ -131,6 +131,7 @@ export function freeRunSource(seed: number): SegmentSource {
       tutorial: false,
       difficulty,
       rand,
+      life,
     });
   };
 }

@@ -26,7 +26,7 @@ All player-facing text is English. Team discussion can happen in any language, b
 
 **Core fantasy.** You are an adult dog walker. The dog runs ahead with its own pace, turning habits and distractions. You hold the leash and keep up. You choose a line, jump, duck, and read what the dog is about to do. The leash links your movement to the dog's. It warns you before the dog pulls and limits how far you can stray.
 
-**The moment to get right** **[Shipped]**: you are running down a residential street. The dog turns its head toward an open green gate on the right. The leash tightens and pulls you sideways. You either follow into the courtyard or hold your line on the avenue. The courtyard has more treats and a low gate bar: the dog fits under it, you have to duck. Commit late and you clip the gatepost, stumble, and probably still make it through.
+**The moment to get right** **[Shipped]**: you are running down the sidewalk of a residential street. The dog turns its head toward an open green gate in a recess of the building line. The leash tightens and pulls you sideways. You either follow into the courtyard or hold your line on the avenue. The courtyard has more treats and a low gate bar: the dog fits under it, you have to duck. Commit late and you clip the gatepost, stumble, and probably still make it through.
 
 **Tone.** Most of the humor comes from the walker's body: catching their balance after clipping a crate, landing awkwardly, stumbling into a hedge. The dog is always safe. Dialogue is short, and owners talk like people who know their dogs.
 
@@ -132,18 +132,21 @@ The visible model is built from the same dimensions as the collision box (`src/c
 | --- | --- | --- |
 | Low (top ≤ 0.6 m) | Jump | Delivery crates, striped road barrier, low fence |
 | Overhead (clearance 1.30 to 1.32 m) | Duck | Scaffolding pipe, green gate bar, bakery awning, low branch, market bar |
-| Block | Steer around | Planter, bin, bench, café table, market stall (light). Parked car, delivery van (heavy) |
-| Wall / corridor | Choose a side | Kiosk, courtyard wall, gateposts, hedge, bakery-lane wall |
+| Low (dog walks around it) | Jump or steer around | Red fire hydrant at the kerb edge of the sidewalk |
+| Block | Steer around | Planter, bin, bench, café table, market stall, tree pit, lamp post (light). Parked car, delivery van (heavy) |
+| Wall / corridor | Choose a side | Building fronts, kiosk, courtyard wall, gateposts, park hedge |
+| Moving | Time it | Oncoming cars in the road (heavy), pedestrians on the sidewalks (bump) |
 
 Every overhead clearance is at least 0.3 m above the tallest dog. Every low obstacle is at least 0.3 m below the jump apex. Every block is taller than the jump apex. A test enforces all three.
 
 ### 6.2 Collisions
 - **Light hit:** short stumble (1.3 s, pace drops to 70% and recovers). You keep the leash. Light blocks push you to their nearer side.
 - **Second separate hit while still stumbling:** the run ends ("Run Ended").
-- **Heavy hit** (car, van): the run ends immediately with a fall reaction.
+- **Heavy hit** (parked car, van, or a moving car in the road): the run ends immediately with a fall reaction, and the dog stops and sits.
+- **Pedestrian bump:** the walker wobbles sideways and slows for 0.6 s. It never counts as a hit and never ends the run. The pedestrian staggers, then walks on.
 - **Overextension:** past the max offset the grip warning starts. Staying there for 0.8 s ends the run ("Lost Your Grip").
 - **Voluntary release (E):** ends immediately and keeps the result ("Leash Released").
-- Contact is entry-based. Sustained overlap with one object counts once and never counts as the second hit.
+- Contact is entry-based. Sustained overlap with one object counts once and never counts as the second hit. Bumping the same object again while still stumbling also counts as the same collision.
 
 ### 6.3 Pickups
 Treats sit on traversable lines, with arcs over jumps and low lines under bars. Optional clusters sit on the routes that ask for more skill. Each treat counts once. Collected treats are kept on every end reason, including a failed trial. Mission rewards (unlocks) are granted only when the objective is met.
@@ -157,36 +160,62 @@ Records: Free Run stores best **distance** per map and dog (treats are shown sep
 
 ## 7. Routes and replayability [Shipped for the Neighborhood]
 
-Routes are chains of designed segments. Every segment declares walls (which create corridors), obstacles, treats, dog interests, tutorial prompts and decoration props. Connectivity is explicit: each segment starts where the previous one ended (position and heading), and all segments share a 12 m walkable width. Segments can be **mirrored**, and shortcuts can be **open or closed** per attempt.
+Routes are chains of designed segments. Every segment declares walls (which create corridors), obstacles, treats, dog interests, tutorial prompts, decoration props, building-line openings, and traffic and pedestrian density. Connectivity is explicit: each segment starts where the previous one ended (position and heading). Segments can be **mirrored**, and shortcuts can be **open or closed** per attempt.
+
+### 7.1 The street [Shipped]
+Every street shares one cross-section (`TUNING.street`), measured from the centreline:
+
+| x (m) | What | Gameplay |
+| --- | --- | --- |
+| 0 to 3 | Two traffic lanes, one-way, cars come **toward** the walker | You can cross. Being in a lane when a car arrives ends the run. |
+| 3 to 5 | Parking strip: parked cars, tree pits, lamp posts, with gaps of 7–11 m | Heavy and light blocks. You cross through the gaps. |
+| 5 to 8.5 | Sidewalk on a raised kerb (the kerb is visual only) | Where you normally walk. Hydrants, bins, crates, café tables, kiosk, pedestrians. |
+| 8.5 to 12 | Building fronts | Solid, except where a segment opens them (courtyard recess, park). |
+
+The walker starts on the right sidewalk and can walk on either one.
+
+**Why one-way traffic toward you:** the camera looks forward, so every car that can hit you is visible well in advance (about 4 s at normal pace). Cars coming from behind would be unfair.
+
+**Traffic rules (`src/core/traffic.ts`):**
+- Cars spawn ahead at 6–9 m/s with a gap set by segment density.
+- A car brakes hard for anything in its lane: the dog, the walker, a stopped car. It honks when it brakes for you or your dog, and its brake lights show.
+- You can still run into a stopped car, or step in front of a moving one closer than its braking distance.
+
+**The dog and traffic:** the dog is always safe.
+- It only steps off the kerb when the whole crossing is clear: a gap in the near parking strip, no car reaching the lanes within 2.4 s, and a gap in the far strip where it will arrive.
+- If a car comes while it is in a lane, it hurries out at 2.5× its usual sideways speed.
+- It never walks through parked cars, hydrants, bins or people. It goes around them, or waits.
+
+**Pedestrians:** they walk along both sidewalks, mostly toward you. They step around fixed obstacles and give you about half a step of room, so you still have to steer around them.
 
 ### Neighborhood segments (`src/content/segments.ts`)
 
 | Segment | Decision |
 | --- | --- |
-| Apartment Street (`kiosk_start`) | A kiosk splits the street. The dog pulls toward the right-hand sidewalk, which has treats. |
-| Delivery Crates (`crates`) | A full row of crates (jump), or a row with a gap |
-| Scaffolding (`scaffold`) | A full-width pipe (duck) |
-| Green Gate (`green_gate`) | Courtyard shortcut (gate bar to duck under, crate, many treats) or the avenue past a parked car. The gate can be closed. |
-| Bakery Corner (`bakery_corner`) | Bakery lane (awning to duck under, treats) or the main road past a bin and a van. The scent cue for the breed contrast. |
-| Corner Café (`cafe_turn`) | A 90° bend past café tables, with a barrier on exit |
-| Delivery Lane (`delivery_lane`) | Low-fence path (jump) or sidewalk with a delivery van. Can be closed. |
-| Park Edge (`park_edge`) | Low branch, bench, barrier. Trees on one side. |
-| Quiet Straight (`quiet_straight`) | A gentle bend and a planter |
-| Market Square (`market_finish`) | The finish arch |
-| Market Entrance (`market_pass`) | Free Run: stalls and a bar |
+| Apartment Street (`apartment_street`) | The dog pulls toward a fire hydrant on your sidewalk. A kiosk narrows the sidewalk further on. |
+| Delivery Crates (`crates`) | Crates across the sidewalk with a van at the kerb: jump, or go out into the road |
+| Scaffolding (`scaffold`) | A pipe across the sidewalk with a parked car beside it: duck |
+| Green Gate (`green_gate`) | A recess in the building line with a green courtyard gate (duck under the bar, jump a crate, lots of treats), or stay on the sidewalk past a bin. The gate can be closed. |
+| Bakery Corner (`bakery_corner`) | The bakery is **across the street**, with a zebra crossing on the way. A scent dog pulls you over. The bakery awning over that sidewalk needs a duck. The breed-contrast junction. |
+| Corner Café (`cafe_turn`) | A 90° bend with café tables on the sidewalk |
+| Park Edge (`park_edge`) | The buildings give way to a park: a path behind a low hedge with trees, a low fence and a low branch, or the sidewalk past a bench and a hydrant |
+| Quiet Straight (`quiet_straight`) | A gentle bend, hydrants on both sidewalks, a planter |
+| Market Square (`market_finish`) | The finish arch. Closed to traffic. |
+| Market Entrance (`market_pass`) | Free Run: stalls to weave between, no traffic |
 
 ### Layouts (`src/content/layouts.ts`)
 - **First Walk** rotates through three validated layouts (`intro-A` with the tutorial, `intro-B`, `intro-C`). Each attempt uses the next one. Landmarks (kiosk, green gate, bakery, market arch) recur in new orders and mirrored.
-- **Milo's trial** (`trial-milo`): Apartment Street → Bakery Corner → Crates → Green Gate → Café (left) → Market Square.
+- **Milo's trial** (`trial-milo`): Apartment Street → Bakery Corner (bakery across the street) → Crates → Green Gate → Café (left) → Market Square.
 - **Free Run** is endless and seeded. It always starts on Apartment Street, then draws weighted segments (never the same one twice in a row). Shortcuts are open 75% of the time, so a missed one comes back soon. Obstacle density grows with distance and pace rises slowly.
 - The active layout id and seed appear in the debug overlay (`?debug=1` or F3).
 
 ### Validation
 `tests/routes.test.ts` checks:
-- every corridor is wide enough;
+- every corridor is wide enough, and sidewalks never contain parked cars, trees or lamp posts;
 - clearances are fair;
-- for every fixed layout and both dogs, a scripted player (`src/core/autopilot.ts`) taking the **left**, **right** and **dog's** branch reaches the finish with **zero hits**;
-- Free Run seeds can be run for 160 s without a hit.
+- with traffic off, for every fixed layout and both dogs, a scripted player (`src/core/autopilot.ts`) taking the **left**, **right**, **dog's** and **stay-on-the-sidewalk** branch reaches the finish with **zero hits**;
+- with traffic and pedestrians on, the stay and follow-the-dog players finish every layout with both dogs on three seeds, with at most one light hit;
+- Free Run seeds can be run for 160 s.
 
 ---
 
@@ -203,10 +232,12 @@ Each dog is a movement profile plus one recognizable habit (`src/content/dogs.ts
 | Turn speed | 3.4 m/s | 3.0 m/s |
 | Pull strength / reach | 1.0 / 1.0 m | 1.25 / 1.35 m |
 | Persistence | 0.9 s | 2.4 s |
-| Notice opening / scent | 34 m / 16 m | 22 m / 46 m |
-| Interest opening / scent | 1.0 / 0.4 (glances at bakeries) | 0.55 / 1.0 |
+| Notice opening / scent / hydrant | 34 m / 16 m / 22 m | 22 m / 46 m / 18 m |
+| Interest opening / scent / hydrant | 1.0 / 0.4 (glances at bakeries) / 0.9 | 0.55 / 1.0 / 0.7 |
 
-**Shared-junction contrast [Shipped].** At Bakery Corner, your dog only glances at the bakery when it is about 16 m away. Milo notices the scent about 46 m out (7 s earlier), drops his nose, and pulls hard. He keeps pulling for 2.4 s even while you steer away. At the Green Gate, Milo smells the courtyard kitchen before he would notice the gate, so his pull starts earlier and is weaker.
+**Shared-junction contrast [Shipped].** At Bakery Corner the bakery is across the street. Your dog only glances at it when it is about 16 m away. Milo notices the scent about 46 m out (7 s earlier), drops his nose, waits at the kerb for a gap, and pulls you across the road. He keeps pulling for 2.4 s even while you steer away. At the Green Gate, Milo smells the courtyard kitchen before he would notice the gate, so his pull starts earlier and is weaker.
+
+**Fire hydrants [Shipped].** Every dog wants to sniff a hydrant (*marker* interest). Your dog cares more (weight 0.9, notices at 22 m) than Milo (0.7, 18 m). The dog walks around the hydrant; you have to steer around it or jump it.
 
 ### 8.2 Getting access to dogs [Partial]
 Other dogs have owners. Unlocking a dog means you have permission to take it on future walks. The pattern is always the same: meet the owner, or learn why the walk is available, try the dog in a run, then earn access. The ways a dog can enter the game:
@@ -323,6 +354,7 @@ Habits change how the same geometry plays: a big dog needs a wider entry into a 
 | Segment templates / layouts | `src/content/segments.ts`, `src/content/layouts.ts` |
 | Obstacle specs (shared by collision and models) | `src/content/obstacles.ts` |
 | Mission rules, unlocks, result commit | `src/core/progression.ts` |
+| Moving cars and pedestrians | `src/core/traffic.ts` |
 | Persistence (versioned, validated localStorage) | `src/core/save.ts` |
 | Rendering (scene, camera, models, leash, world streaming) | `src/render/*` |
 | English strings | `src/content/strings.ts` |

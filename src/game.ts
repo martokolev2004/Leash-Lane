@@ -134,9 +134,10 @@ export class Game {
 
   /** A live autopilot run behind the menus. */
   private startBackdrop(): void {
-    const route = new Route(freeRunSource((Math.random() * 1e9) >>> 0));
-    this.sim = new RunSim({ route, dog: DOGS.mixed, mode: 'free', tutorial: false });
-    this.backdropBot = new Bot('dog');
+    const seed = (Math.random() * 1e9) >>> 0;
+    const route = new Route(freeRunSource(seed));
+    this.sim = new RunSim({ route, dog: DOGS.mixed, mode: 'free', tutorial: false, seed });
+    this.backdropBot = new Bot('stay');
     this.runInfo = null;
     this.renderer.attach(this.sim, 'mixed');
   }
@@ -161,7 +162,7 @@ export class Game {
       source = freeRunSource(seed);
     }
     const route = new Route(source);
-    this.sim = new RunSim({ route, dog: DOGS[req.dog], mode: req.mode, tutorial: req.tutorial });
+    this.sim = new RunSim({ route, dog: DOGS[req.dog], mode: req.mode, tutorial: req.tutorial, seed });
     this.runInfo = { runId, mode: req.mode, dog: req.dog, map: 'neighborhood', layoutId, seed };
     if (this.debugBot) this.debugBot = new Bot(this.debugBot.policy);
     this.result = null;
@@ -323,6 +324,12 @@ export class Game {
           break;
         case 'pull':
           this.sfx.bark(sim.dogProfile.id === 'beagle');
+          break;
+        case 'bump':
+          this.sfx.bump();
+          break;
+        case 'honk':
+          this.sfx.honk();
           break;
         case 'prompt':
           this.ui.showPrompt(e.key, TUNING.tutorial.promptDuration);

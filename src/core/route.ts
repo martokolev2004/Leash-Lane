@@ -103,7 +103,7 @@ export class Route {
       data,
       s0,
       start,
-      walls: data.walls.map((w) => ({ ...w, s0: g(w.s0), s1: g(w.s1), id: id(), segIndex: index })),
+      walls: [...data.walls, ...buildingWalls(data)].map((w) => ({ ...w, s0: g(w.s0), s1: g(w.s1), id: id(), segIndex: index })),
       obstacles: data.obstacles.map((o) => {
         const spec = OBSTACLES[o.kind];
         return { ...o, s: g(o.s), id: id(), spec, w: o.w ?? spec.w, d: o.d ?? spec.d, segIndex: index };
@@ -185,6 +185,26 @@ export class Route {
   }
 }
 
+/** Solid building fronts on both sides, except where the segment opens the building line. */
+export function buildingWalls(d: SegmentData): WallDef[] {
+  const out: WallDef[] = [];
+  const BL = TUNING.street.buildingLine;
+  const HW = TUNING.street.halfWidth;
+  for (const side of ['left', 'right'] as const) {
+    const gaps = d.openings.filter((o) => o.side === side).sort((a, b) => a.s0 - b.s0);
+    let s = 0;
+    const push = (a: number, b: number) => {
+      if (b - a > 0.01) out.push({ s0: a, s1: b, x0: side === 'right' ? BL : -HW, x1: side === 'right' ? HW : -BL, kind: 'building' });
+    };
+    for (const g of gaps) {
+      push(s, Math.max(s, g.s0));
+      s = Math.max(s, g.s1);
+    }
+    push(s, d.length);
+  }
+  return out;
+}
+
 export function subtractWalls(lo: number, hi: number, walls: { x0: number; x1: number }[]): Interval[] {
   let ivs: Interval[] = [{ a: lo, b: hi }];
   for (const w of walls) {
@@ -241,6 +261,7 @@ function shiftProp(p: PropDef, s0: number): PropDef {
     case 'archway':
     case 'finishArch':
     case 'scentPuff':
+    case 'crosswalk':
       return { ...p, s: p.s + s0 };
     default:
       return { ...p, s0: p.s0 + s0, s1: p.s1 + s0 } as PropDef;

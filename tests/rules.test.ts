@@ -26,13 +26,17 @@ class MemStorage implements StorageLike {
 }
 
 function seg(partial: Partial<SegmentData>): SegmentData {
-  return { id: 'test', name: 'Test', length: 200, turn: 0, walls: [], obstacles: [], treats: [], interests: [], prompts: [], props: [], ...partial };
+  return { id: 'test', name: 'Test', length: 200, turn: 0, walls: [], obstacles: [], treats: [], interests: [], prompts: [], props: [], openings: [], traffic: 0, pedestrians: 0, ...partial };
 }
 
 function simOn(data: SegmentData, dog = DOGS.mixed) {
   let used = false;
   const route = new Route(() => (used ? null : ((used = true), data)));
-  return new RunSim({ route, dog, mode: 'intro', tutorial: false });
+  const sim = new RunSim({ route, dog, mode: 'intro', tutorial: false });
+  // These rule tests run down the middle of an empty street.
+  sim.human.x = 0;
+  sim.dog.x = 0;
+  return sim;
 }
 
 function run(sim: RunSim, seconds: number, intent: RunIntent | ((s: RunSim) => RunIntent) = NO_INTENT) {
@@ -186,11 +190,11 @@ describe('leash', () => {
 
   it('the beagle reacts to the bakery much earlier than the mixed breed', () => {
     const noticeAt = (dog: typeof DOGS.mixed) => {
-      const route = new Route(fixedLayoutSource(TRIAL_LAYOUT, 1, false));
+      const route = new Route(fixedLayoutSource(TRIAL_LAYOUT, 1, false, false));
       const sim = new RunSim({ route, dog, mode: 'trial', tutorial: false });
       let at: number | null = null;
       for (let t = 0; t < 60 && at === null && !sim.ended; t += dt) {
-        sim.step(dt, { ...NO_INTENT, steer: sim.human.x > 0 ? -0.3 : 0.3 });
+        sim.step(dt, { ...NO_INTENT, steer: Math.max(-1, Math.min(1, (6.75 - sim.human.x) * 2)) });
         for (const e of sim.drainEvents()) if (e.type === 'notice' && e.label === 'bakery') at = sim.human.s;
       }
       return at;

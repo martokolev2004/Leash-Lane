@@ -45,8 +45,8 @@ Menus work with Tab / arrow keys and Enter.
 
 ## Demo progression
 
-1. **Play** on a fresh profile drops you straight into **First Walk**, already moving with your dog. Three short prompts teach steering, jumping and ducking. The dog pulls toward the sidewalk past the kiosk, then toward the green courtyard gate (duck under the gate bar for the treats), and the walk ends at the Market Square arch.
-2. After the first walk (any outcome) the **Trial Walk: Milo the Beagle** opens in the Neighborhood hub. Nadia briefs you in two lines. Milo smells the bakery about 7 seconds before your own dog would notice it, and keeps pulling much longer.
+1. **Play** on a fresh profile drops you straight into **First Walk**, already moving along the sidewalk with your dog. Three short prompts teach steering, jumping and ducking. The dog pulls toward a fire hydrant, then toward a green courtyard gate (duck under the gate bar for the treats). The walk ends at the Market Square arch. Cars come toward you in the road: you can cross, but a car (or a parked one) ends the run. Bumping into a pedestrian only makes you wobble.
+2. After the first walk (any outcome) the **Trial Walk: Milo the Beagle** opens in the Neighborhood hub. Nadia briefs you in two lines. Milo smells the bakery across the street about 7 seconds before your own dog would notice it, waits for a gap in the traffic and pulls you over the road.
 3. Reach Market Square with Milo and he becomes selectable in **Free Run**. Fail and the trial stays open, Milo stays locked.
 4. **Free Run** is an endless, seeded neighborhood with rotating shortcuts. Best distance is stored per dog.
 

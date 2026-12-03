@@ -9,11 +9,23 @@ import {
   type RouteObstacle,
   type RouteWall,
 } from './route';
+import { StreetLife } from './traffic';
 import type { PromptKey } from './types';
 
 const H = TUNING.human;
 const L = TUNING.leash;
 const C = TUNING.collision;
+const ST = TUNING.street;
+const TR = TUNING.traffic;
+const PD = TUNING.pedestrians;
+
+/** Lateral bands between the sidewalks, in crossing order from right to left. */
+const BANDS: { a: number; b: number; lane: number | null }[] = [
+  { a: ST.parkingInner, b: ST.curb, lane: null },
+  { a: 0, b: ST.parkingInner, lane: ST.laneCenters[1] },
+  { a: -ST.parkingInner, b: 0, lane: ST.laneCenters[0] },
+  { a: -ST.curb, b: -ST.parkingInner, lane: null },
+];
 
 /** Distance within which the dog trusts the walker to follow it into its chosen opening. */
 const COMMIT_REACH = 1.4;
@@ -45,6 +57,8 @@ export type SimEvent =
   | { type: 'yield' }
   | { type: 'gripWarning' }
   | { type: 'prompt'; key: PromptKey }
+  | { type: 'bump' }
+  | { type: 'honk' }
   | { type: 'end'; reason: EndReason };
 
 export interface RunEnd {
@@ -61,6 +75,8 @@ export interface SimOptions {
   dog: DogProfile;
   mode: RunMode;
   tutorial: boolean;
+  /** Seed for traffic and pedestrians. */
+  seed?: number;
 }
 
 export class RunSim {
@@ -81,6 +97,10 @@ export class RunSim {
   readonly knocked = new Set<number>();
   private readonly handledInterests = new Set<number>();
   private readonly shownPrompts = new Set<number>();
+  /** Moving cars and pedestrians. */
+  readonly life: StreetLife;
+  private readonly pedContacts = new Set<number>();
+  private lastHitId = -1;
   private endSpeed = 0;
   private dogEndSpeed = 0;
 
@@ -99,6 +119,8 @@ export class RunSim {
     jumpBufferT: 0,
     slideTarget: null as number | null,
     speed: 0,
+    /** Wobble after bumping into a pedestrian. */
+    wobbleT: 0,
   };
 
   readonly dog = {
@@ -120,6 +142,8 @@ export class RunSim {
     sniff: false,
     slideTarget: null as number | null,
     phase: 0,
+    /** Hurrying out of a lane because a car is coming. */
+    escape: false,
   };
 
   readonly leash = {
@@ -138,6 +162,10 @@ export class RunSim {
     this.mode = opts.mode;
     this.tutorial = opts.tutorial;
     this.dog.s = L.leadDistance;
+    this.human.x = ST.sidewalkCenter;
+    this.dog.x = ST.sidewalkCenter;
+    this.dog.targetX = ST.sidewalkCenter;
+    this.life = new StreetLife(this.route, opts.seed ?? 1, 0);
     this.dog.phase = opts.dog.id === 'beagle' ? 1.7 : 0.3;
     this.human.speed = opts.dog.pace;
   }
@@ -183,6 +211,10 @@ export class RunSim {
       const p = 1 - hu.stumbleT / C.stumbleDuration;
       pace *= C.stumbleSpeedFactor + (1 - C.stumbleSpeedFactor) * p;
     }
+    if (hu.wobbleT > 0) {
+      hu.wobbleT = Math.max(0, hu.wobbleT - dt);
+      pace *= PD.wobbleSpeedFactor;
+    }
     hu.speed = pace;
 
     this.stepVertical(dt, intent);
@@ -196,13 +228,24 @@ export class RunSim {
     const lead = L.leadDistance + (hu.stumbleT > 0 ? C.stumbleLeadBonus * (hu.stumbleT / C.stumbleDuration) : 0);
     this.dog.s += pace * dt + (hu.s + lead - this.dog.s) * Math.min(1, dt * 3);
 
+    const ev = { honk: false };
+    this.life.update(dt, hu.s, [
+      { s: hu.s, x: hu.x, radius: H.radius },
+      { s: this.dog.s, x: this.dog.x, radius: this.dogProfile.radius },
+    ], ev);
+    if (ev.honk) this.events.push({ type: 'honk' });
+
     this.handleHumanWalls(prevS);
     if (this.ended) return;
     this.handleDogWalls(prevDogS);
+    this.keepDogClear();
     this.applyLeash(dt);
     if (this.ended) return;
     this.checkObstacles();
     if (this.ended) return;
+    this.checkCars();
+    if (this.ended) return;
+    this.checkPedestrians();
     this.collectTreats(prevS);
     this.checkPrompts(prevS);
     this.checkSnag(dt);
@@ -337,6 +380,8 @@ export class RunSim {
 
     target = this.commitAtWalls(target, humanX);
     target = this.avoidBlocks(target, humanX);
+    target = this.avoidPedestrians(target, humanX);
+    target = this.safeCrossing(target);
 
     const rd = P.radius;
     const iv = intervalFor(this.route.freeIntervals(dog.s), dog.x);
@@ -352,7 +397,7 @@ export class RunSim {
       } else dog.x += Math.sign(d) * m;
       dog.vx = 0;
     } else {
-      let maxV = P.lateralSpeed;
+      let maxV = dog.escape ? P.lateralSpeed * 2.5 : P.lateralSpeed;
       // Digging in: while pulling, the dog only reluctantly moves away from what it wants.
       if (dog.state === 'pull' && dog.interest && Math.sign(target - dog.x) !== Math.sign(dog.interest.x - dog.x)) maxV *= DIG_IN;
       const desired = Math.max(-maxV, Math.min(maxV, (target - dog.x) * 4));
@@ -406,8 +451,11 @@ export class RunSim {
   private commitAtWalls(target: number, humanX: number): number {
     const dog = this.dog;
     const rd = this.dogProfile.radius;
-    for (const w of this.route.wallsNear(dog.s, dog.s + 5)) {
-      if (w.s0 <= dog.s || w.s0 > dog.s + 5) continue;
+    for (const w of this.route.wallsNear(dog.s, dog.s + 11)) {
+      if (w.s0 <= dog.s || w.s0 > dog.s + 11) continue;
+      // Splits are decided late (5 m); a wall closing the dog's own line is seen early (11 m).
+      const closesLine = dog.x > w.x0 - rd - 0.3 && dog.x < w.x1 + rd + 0.3;
+      if (w.s0 > dog.s + 5 && !closesLine) continue;
       const ivs = this.route.freeIntervals(w.s0 + 0.01);
       const chosen = this.chooseCorridor(ivs, target, humanX);
       const m = rd + 0.3;
@@ -426,7 +474,7 @@ export class RunSim {
     const dog = this.dog;
     const rd = this.dogProfile.radius;
     for (const o of this.route.obstaclesNear(dog.s, dog.s + 9)) {
-      if (o.spec.cls !== 'block' || o.s < dog.s - o.d / 2) continue;
+      if ((o.spec.cls !== 'block' && !o.spec.dogAvoids) || o.s < dog.s - o.d / 2) continue;
       const half = o.w / 2 + rd + 0.35;
       if (Math.abs(target - o.x) >= half) continue;
       const left = o.x - half;
@@ -439,6 +487,161 @@ export class RunSim {
       else if (okR) target = right;
     }
     return target;
+  }
+
+  private avoidPedestrians(target: number, humanX: number): number {
+    const dog = this.dog;
+    const half = PD.radius + this.dogProfile.radius + 0.3;
+    for (const p of this.life.peds) {
+      if (p.s < dog.s - 0.6 || p.s > dog.s + 7) continue;
+      if (Math.abs(target - p.x) >= half) continue;
+      const left = p.x - half;
+      const right = p.x + half;
+      target = Math.abs(left - humanX) < Math.abs(right - humanX) ? left : right;
+    }
+    return target;
+  }
+
+  /**
+   * The dog never walks into traffic. Its sideways path to `target` crosses
+   * the parking strip and the lanes in order; it stops before the first one
+   * that is not clear and waits for a gap. If a car comes while it is in a
+   * lane, it hurries out.
+   */
+  private safeCrossing(target: number): number {
+    const dog = this.dog;
+    const rd = this.dogProfile.radius;
+    dog.escape = false;
+    // Already in a lane with a car coming: get out, preferably toward the target.
+    for (const band of BANDS) {
+      if (band.lane === null || dog.x <= band.a - rd || dog.x >= band.b + rd) continue;
+      if (this.life.timeToLane(band.lane, dog.s, this.human.speed) < 1.1) {
+        dog.escape = true;
+        const toA = band.a - rd - 0.3;
+        const toB = band.b + rd + 0.3;
+        const preferB = target > dog.x;
+        const nearB = Math.abs(toB - dog.x) < Math.abs(toA - dog.x);
+        return preferB || nearB ? toB : toA;
+      }
+    }
+    // From a sidewalk, only step off the kerb for a crossing that is clear all
+    // the way: gap in this parking strip, no car coming, a gap on the far side.
+    const onSidewalk = Math.abs(dog.x) >= ST.curb - rd;
+    if (onSidewalk && Math.abs(target) < ST.curb + rd) {
+      const here = Math.sign(dog.x);
+      const across = Math.sign(target) === -here && Math.abs(target) > ST.parkingInner;
+      if (!across || !this.crossingClear(here)) return here * (ST.curb + rd + 0.1);
+    }
+    const dir = Math.sign(target - dog.x);
+    if (dir === 0) return target;
+    const ordered = dir > 0 ? [...BANDS].reverse() : BANDS;
+    const lo = Math.min(dog.x, target);
+    const hi = Math.max(dog.x, target);
+    for (const band of ordered) {
+      if (band.b <= lo - rd || band.a >= hi + rd) continue;
+      const inside = dog.x > band.a - rd && dog.x < band.b + rd;
+      if (inside) continue;
+      if (!this.bandClear(band)) return dir > 0 ? band.a - rd - 0.15 : band.b + rd + 0.15;
+    }
+    return target;
+  }
+
+  /** Whole-street crossing check from the sidewalk on side `here` (+1 right, -1 left). */
+  private crossingClear(here: number): boolean {
+    const dog = this.dog;
+    const pace = this.human.speed;
+    const lat = this.dogProfile.lateralSpeed;
+    const near = BANDS.find((b) => b.lane === null && Math.sign(b.a + b.b) === here)!;
+    if (!this.bandClear(near)) return false;
+    for (const lane of ST.laneCenters) {
+      const reachT = (Math.abs(dog.x - lane) + ST.laneHalfWidth) / lat;
+      if (this.life.timeToLane(lane, dog.s + pace * reachT, pace) < TR.dogSafeTime) return false;
+    }
+    const far = BANDS.find((b) => b.lane === null && Math.sign(b.a + b.b) === -here)!;
+    const arriveS = dog.s + pace * ((Math.abs(dog.x) + ST.parkingInner) / lat);
+    for (const o of this.route.obstaclesNear(arriveS - 4, arriveS + 6)) {
+      if (o.spec.cls !== 'block') continue;
+      if (o.x + o.w / 2 <= far.a || o.x - o.w / 2 >= far.b) continue;
+      if (o.s + o.d / 2 > arriveS - 2.5 && o.s - o.d / 2 < arriveS + 4.5) return false;
+    }
+    return true;
+  }
+
+  private bandClear(band: { a: number; b: number; lane: number | null }): boolean {
+    const dog = this.dog;
+    if (band.lane !== null) return this.life.timeToLane(band.lane, dog.s, this.human.speed) > TR.dogSafeTime;
+    for (const o of this.route.obstaclesNear(dog.s - 1, dog.s + 4)) {
+      if (o.spec.cls !== 'block') continue;
+      if (o.x + o.w / 2 <= band.a || o.x - o.w / 2 >= band.b) continue;
+      if (o.s + o.d / 2 > dog.s - 0.6 && o.s - o.d / 2 < dog.s + 3.5) return false;
+    }
+    return true;
+  }
+
+  /** The dog is solid: it never overlaps blocks, hydrants, cars or people. */
+  private keepDogClear(): void {
+    const dog = this.dog;
+    const rd = this.dogProfile.radius;
+    const push = (cx: number, halfW: number) => {
+      const left = cx - halfW;
+      const right = cx + halfW;
+      const iv = intervalFor(this.route.freeIntervals(dog.s), dog.x);
+      const okL = left - rd >= iv.a - 0.01;
+      const okR = right + rd <= iv.b + 0.01;
+      const goLeft = okL && (!okR || dog.x < cx);
+      dog.x = goLeft ? left : right;
+      dog.vx = 0;
+    };
+    for (const o of this.route.obstaclesNear(dog.s - 3, dog.s + 3)) {
+      if (o.spec.cls !== 'block' && !o.spec.dogAvoids) continue;
+      if (Math.abs(dog.s - o.s) >= o.d / 2 + 0.3) continue;
+      const half = o.w / 2 + rd;
+      if (Math.abs(dog.x - o.x) < half) push(o.x, half + 0.02);
+    }
+    for (const c of this.life.cars) {
+      if (Math.abs(dog.s - c.s) >= c.length / 2 + 0.3) continue;
+      const half = c.width / 2 + rd;
+      if (Math.abs(dog.x - c.x) < half) push(c.x, half + 0.02);
+    }
+    for (const p of this.life.peds) {
+      if (Math.abs(dog.s - p.s) >= 0.5) continue;
+      const half = PD.radius + rd;
+      if (Math.abs(dog.x - p.x) < half) push(p.x, half + 0.02);
+    }
+  }
+
+  /** Moving cars: running into one (or stepping in front of one) ends the run. */
+  private checkCars(): void {
+    const hu = this.human;
+    for (const c of this.life.cars) {
+      if (Math.abs(hu.s - c.s) >= c.length / 2 + H.halfDepth) continue;
+      if (Math.abs(hu.x - c.x) >= c.width / 2 + H.radius) continue;
+      if (hu.y > 1.4) continue;
+      this.events.push({ type: 'hit', severity: 'heavy', label: 'a car' });
+      this.end('crash', c.v > 1 ? 'an oncoming car' : 'a stopped car');
+      return;
+    }
+  }
+
+  /** Bumping a pedestrian makes the walker wobble; it never ends the run. */
+  private checkPedestrians(): void {
+    const hu = this.human;
+    const reach = H.radius + PD.radius;
+    for (const p of this.life.peds) {
+      const touching = Math.abs(hu.s - p.s) < 0.55 && Math.abs(hu.x - p.x) < reach && hu.y < 1.0;
+      if (!touching) {
+        this.pedContacts.delete(p.id);
+        continue;
+      }
+      if (this.pedContacts.has(p.id)) continue;
+      this.pedContacts.add(p.id);
+      const away = hu.x >= p.x ? 1 : -1;
+      hu.vxLeash += away * PD.bumpPush;
+      hu.wobbleT = PD.wobbleDuration;
+      p.bumpT = 1.0;
+      p.x -= away * 0.35;
+      this.events.push({ type: 'bump' });
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -555,6 +758,10 @@ export class RunSim {
     }
     let snag = false;
     for (const w of this.route.wallsNear(hu.s, this.dog.s)) {
+      // Only walls the walker is already alongside: the leash slides around corners ahead.
+      if (w.s0 > hu.s - 0.5) continue;
+      // A leash passes over a low hedge or wall.
+      if ((w.height ?? 2.5) <= 1.2) continue;
       if (segmentHitsRect(hu.s, hu.x, this.dog.s, this.dog.x, w.s0 + 0.05, w.s1 - 0.05, w.x0 + 0.05, w.x1 - 0.05)) {
         snag = true;
         break;
@@ -578,12 +785,15 @@ export class RunSim {
         continue;
       }
       if (this.contacts.has(o.id)) continue;
+      // Bumping the same object again while still stumbling is the same collision.
+      if (this.human.stumbleT > 0 && this.lastHitId === o.id) continue;
       let blocked: boolean;
       if (o.spec.cls === 'overhead') blocked = hu.y + height > o.spec.h;
       else blocked = hu.y < o.spec.h - 0.02;
       if (!blocked) continue;
       this.contacts.add(o.id);
       this.knocked.add(o.id);
+      this.lastHitId = o.id;
       this.onObstacle(o);
       if (this.ended) return;
     }
@@ -696,6 +906,8 @@ function wallLabel(w: RouteWall): string {
       return 'the kiosk';
     case 'hedge':
       return 'the hedge';
+    case 'building':
+      return 'the corner of a building';
     default:
       return 'the corner';
   }

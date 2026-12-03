@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { RouteObstacle } from '../core/route';
 import { baseBox } from './geom';
 import { mat, PALETTE, signMaterial } from './materials';
+import { buildCar, CAR_COLORS } from './vehicles';
 
 /**
  * Obstacle models. Each is built from the same width/depth/height as its
@@ -82,14 +83,14 @@ export function buildObstacle(o: RouteObstacle, rand: () => number): THREE.Group
         // Uprights stand outside the walkable street; nothing crosses above head
         // height, so the camera always sees the walker under the pipe.
         for (const sx of [-1, 1]) {
-          for (const z of [-d / 2, d / 2]) add(baseBox(0.1, 3.0, 0.1), pipe, sx * 6.25, 0, z);
-          add(new THREE.BoxGeometry(0.1, 0.1, d + 0.2), pipe, sx * 6.25, 2.9, 0);
-          const brace = add(new THREE.BoxGeometry(0.06, 1.8, 0.06), pipe, sx * 6.25, 1.6, 0);
+          for (const z of [-d / 2, d / 2]) add(baseBox(0.1, 3.0, 0.1), pipe, sx * (w / 2 + 0.12), 0, z);
+          add(new THREE.BoxGeometry(0.1, 0.1, d + 0.2), pipe, sx * (w / 2 + 0.12), 2.9, 0);
+          const brace = add(new THREE.BoxGeometry(0.06, 1.8, 0.06), pipe, sx * (w / 2 + 0.12), 1.6, 0);
           brace.rotation.x = 0.5;
-          add(new THREE.BoxGeometry(0.5, 0.9, 0.05), mat(0xf2c230, { emissive: 0x2a2000 }), sx * 6.25, 2.2, -d / 2 - 0.08);
+          add(new THREE.BoxGeometry(0.5, 0.9, 0.05), mat(0xf2c230, { emissive: 0x2a2000 }), sx * (w / 2 + 0.12), 2.2, -d / 2 - 0.08);
         }
         // Warning stripes on the low pipe make the clearance readable.
-        for (let i = -6; i < 6; i += 1) add(new THREE.BoxGeometry(0.5, 0.2, 0.27), mat(0xf2c230, { emissive: 0x2a2000 }), i + 0.5, h + 0.09, 0);
+        for (let i = -w / 2; i < w / 2 - 0.2; i += 1) add(new THREE.BoxGeometry(0.5, 0.2, 0.27), mat(0xf2c230, { emissive: 0x2a2000 }), i + 0.5, h + 0.09, 0);
       }
       if (isGate) {
         // Decorative iron arch above the bar; the bar is the clearance.
@@ -126,7 +127,7 @@ export function buildObstacle(o: RouteObstacle, rand: () => number): THREE.Group
         const r = 0.5 + rand() * 0.3;
         add(new THREE.IcosahedronGeometry(r, 0), leaves, -w / 2 + 0.4 + i * (w / 4.5), h + 0.35 + r * 0.6, (rand() - 0.5) * 0.6);
       }
-      add(new THREE.IcosahedronGeometry(1.8, 1), leaves, w / 2 + 0.9, 4.8, 0);
+      add(new THREE.IcosahedronGeometry(1.8, 1), leaves, w / 2 + 0.9, 4.8, 0).name = 'crown';
       break;
     }
     case 'planter': {
@@ -173,32 +174,65 @@ export function buildObstacle(o: RouteObstacle, rand: () => number): THREE.Group
       for (let i = 0; i < n; i++) add(new THREE.BoxGeometry(w / n, 0.08, d + 0.3), mat(i % 2 ? 0xf2efe8 : 0x9a3b2f), -w / 2 + (w / n) * (i + 0.5), h, 0);
       break;
     }
-    case 'car':
+    case 'car': {
+      const car = buildCar(w, d, CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)]);
+      if (rand() < 0.5) car.rotation.y = Math.PI;
+      g.add(car);
+      break;
+    }
     case 'van': {
-      const colors = [0x8a2f2f, 0x2f4f8a, 0xd8d4c8, 0x5b6b3a, 0x3a3a3a, 0xb8862f];
-      const body = mat(colors[Math.floor(rand() * colors.length)], { rough: 0.35, metal: 0.3 });
-      const glass = mat(0x2c3a46, { rough: 0.15, metal: 0.5 });
-      const tyre = mat(0x1c1c1c);
-      if (o.kind === 'car') {
-        add(baseBox(w, 0.75, d), body, 0, 0.3, 0);
-        add(baseBox(w - 0.2, 0.42, d * 0.5), glass, 0, 1.05, 0.15);
-        add(baseBox(w - 0.3, 0.06, d * 0.48), body, 0, 1.45 - 0.06, 0.15);
-      } else {
-        add(baseBox(w, h - 0.35, d * 0.72), mat(0xe8e6df, { rough: 0.5 }), 0, 0.35, 0.65);
-        add(baseBox(w, 1.3, d * 0.28), body, 0, 0.35, -d * 0.36);
-        add(baseBox(w - 0.15, 0.5, 0.05), glass, 0, 1.05, -d / 2 - 0.01);
-        const s = new THREE.Mesh(new THREE.PlaneGeometry(d * 0.6, 0.6), signMaterial('FRESH DELIVERY', '#2f6fb3'));
-        s.position.set(w / 2 + 0.01, 1.3, 0.65);
-        s.rotation.y = Math.PI / 2;
-        g.add(s);
+      const body = mat(0xe8e6df, { rough: 0.5 });
+      const cabColor = mat(0x2f6fb3, { rough: 0.4, metal: 0.2 });
+      const glass = mat(0x22303b, { rough: 0.1, metal: 0.6 });
+      const tyre = mat(0x161616);
+      add(baseBox(w, h - 0.35, d * 0.7), body, 0, 0.35, d * 0.15);
+      add(baseBox(w, 1.45, d * 0.3), cabColor, 0, 0.35, -d * 0.35);
+      add(baseBox(w - 0.1, 0.55, 0.05), glass, 0, 1.1, -d / 2 - 0.01);
+      for (const sx of [-1, 1]) add(baseBox(0.05, 0.5, d * 0.18), glass, sx * (w / 2 + 0.01), 1.1, -d * 0.36);
+      for (const side of [-1, 1]) {
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(d * 0.6, 0.6), signMaterial('FRESH DELIVERY', '#2f6fb3'));
+        sign.position.set(side * (w / 2 + 0.01), 1.4, d * 0.15);
+        sign.rotation.y = side * Math.PI / 2;
+        g.add(sign);
       }
       for (const sx of [-1, 1])
         for (const sz of [-1, 1]) {
-          const t = add(new THREE.CylinderGeometry(0.33, 0.33, 0.25, 12), tyre, (sx * w) / 2 - sx * 0.1, 0.33, sz * (d / 2 - 0.75));
+          const t = add(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 14), tyre, sx * (w / 2 - 0.12), 0.36, sz * (d / 2 - 0.85));
           t.rotation.z = Math.PI / 2;
         }
-      add(new THREE.BoxGeometry(0.3, 0.1, 0.05), mat(0xfff2c0, { emissive: 0x403010 }), -w / 3, 0.7, -d / 2);
-      add(new THREE.BoxGeometry(0.3, 0.1, 0.05), mat(0xfff2c0, { emissive: 0x403010 }), w / 3, 0.7, -d / 2);
+      add(new THREE.BoxGeometry(0.3, 0.14, 0.05), mat(0xfff4d0, { emissive: 0x5a5030 }), -w / 3, 0.75, -d / 2 - 0.02);
+      add(new THREE.BoxGeometry(0.3, 0.14, 0.05), mat(0xfff4d0, { emissive: 0x5a5030 }), w / 3, 0.75, -d / 2 - 0.02);
+      break;
+    }
+    case 'hydrant': {
+      const red = mat(0xc2261d, { rough: 0.45, metal: 0.2 });
+      add(new THREE.CylinderGeometry(0.17, 0.2, 0.08, 10), red, 0, 0.04, 0);
+      add(new THREE.CylinderGeometry(0.13, 0.15, h - 0.16, 10), red, 0, (h - 0.16) / 2 + 0.06, 0);
+      add(new THREE.SphereGeometry(0.14, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), red, 0, h - 0.1, 0);
+      add(new THREE.CylinderGeometry(0.04, 0.04, 0.08, 6), mat(0xd9b52c, { metal: 0.6, rough: 0.3 }), 0, h + 0.02, 0);
+      add(new THREE.BoxGeometry(0.42, 0.11, 0.11), red, 0, h * 0.62, 0);
+      add(new THREE.BoxGeometry(0.11, 0.11, 0.34), red, 0, h * 0.62, -0.06);
+      add(new THREE.CylinderGeometry(0.155, 0.155, 0.05, 10), mat(0xf2efe8), 0, h * 0.8, 0);
+      break;
+    }
+    case 'tree': {
+      // Tree pit with a kerb, trunk and a two-lobe crown well above head height.
+      add(baseBox(w, 0.12, d), mat(0x8f8a80), 0, 0, 0);
+      add(baseBox(w - 0.2, 0.13, d - 0.2), mat(0x4a3a2a), 0, 0, 0);
+      add(new THREE.CylinderGeometry(0.12, 0.17, 3.2, 7), mat(PALETTE.trunk), 0, 1.6, 0);
+      const leaves = mat(rand() < 0.5 ? PALETTE.foliage : 0x6b9a45);
+      add(new THREE.IcosahedronGeometry(1.5 + rand() * 0.4, 1), leaves, 0, 4.1, 0).name = 'crown';
+      add(new THREE.IcosahedronGeometry(1.0, 1), leaves, 0.6, 3.6, -0.5).name = 'crown';
+      break;
+    }
+    case 'lamp': {
+      const pole = mat(0x3d4247, { metal: 0.5, rough: 0.5 });
+      add(new THREE.CylinderGeometry(0.07, 0.1, 4.6, 8), pole, 0, 2.3, 0);
+      add(baseBox(0.22, 0.4, 0.22), pole, 0, 0, 0);
+      const arm = add(new THREE.BoxGeometry(1.3, 0.07, 0.08), pole, -0.6, 4.55, 0);
+      arm.rotation.z = 0.08;
+      arm.name = 'crown';
+      add(new THREE.BoxGeometry(0.5, 0.14, 0.3), mat(0xfff0c0, { emissive: 0x7a6a40 }), -1.15, 4.45, 0).name = 'crown';
       break;
     }
   }

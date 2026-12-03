@@ -23,6 +23,29 @@ function shadowed<T extends THREE.Object3D>(o: T): T {
   return o;
 }
 
+export interface PersonLook {
+  jacket: number;
+  pants: number;
+  skin: number;
+  hair: number;
+  longHair: boolean;
+  beard: boolean;
+  /** Pedestrians carry no leash. */
+  leash: boolean;
+}
+
+export const WALKER_LOOK: PersonLook = { jacket: 0x2d6a73, pants: 0x34465e, skin: 0xc99a78, hair: 0x3b2a1e, longHair: false, beard: true, leash: true };
+
+/** A few passers-by. */
+export const PEDESTRIAN_LOOKS: PersonLook[] = [
+  { jacket: 0x8a3b3b, pants: 0x2b2b30, skin: 0xe0b896, hair: 0x6b4a2a, longHair: true, beard: false, leash: false },
+  { jacket: 0x4a5a3a, pants: 0x5a4a3a, skin: 0xb07a58, hair: 0x1e1a16, longHair: false, beard: false, leash: false },
+  { jacket: 0xd8c8a8, pants: 0x34465e, skin: 0xd9a884, hair: 0x9a9a9a, longHair: false, beard: true, leash: false },
+  { jacket: 0x3a4a7a, pants: 0x222222, skin: 0xc99a78, hair: 0xb08040, longHair: true, beard: false, leash: false },
+  { jacket: 0x7a5a8a, pants: 0x4a4a4a, skin: 0x8a5a3a, hair: 0x101010, longHair: true, beard: false, leash: false },
+  { jacket: 0xc07a2f, pants: 0x34465e, skin: 0xe8c0a0, hair: 0x4a3a2a, longHair: false, beard: false, leash: false },
+];
+
 export interface WalkerPose {
   runPhase: number;
   speed: number;
@@ -39,6 +62,8 @@ export interface WalkerPose {
   warning: boolean;
   /** End reaction. */
   outro: null | { reason: string; t: number };
+  /** Walking gait (pedestrians) instead of running. */
+  walk?: boolean;
 }
 
 /**
@@ -57,12 +82,15 @@ export class WalkerModel {
   private readonly legR: { hip: THREE.Group; knee: THREE.Group };
   private readonly body = new THREE.Group();
 
-  constructor() {
-    const jacket = mat(0x2d6a73, { rough: 0.7 });
-    const jacketDark = mat(0x23545b);
-    const jeans = mat(0x34465e);
-    const skin = mat(0xc99a78);
-    const hair = mat(0x3b2a1e);
+  readonly look: PersonLook;
+
+  constructor(look: PersonLook = WALKER_LOOK) {
+    this.look = look;
+    const jacket = mat(look.jacket, { rough: 0.7 });
+    const jacketDark = mat(new THREE.Color(look.jacket).multiplyScalar(0.8).getHex());
+    const jeans = mat(look.pants);
+    const skin = mat(look.skin);
+    const hair = mat(look.hair);
     const shoe = mat(0xe9e5dc);
     const sole = mat(0x2a2a2a);
 
@@ -99,9 +127,16 @@ export class WalkerModel {
     hairCap.position.y = 0.18;
     hairCap.rotation.x = 0.25;
     this.head.add(hairCap);
-    const beard = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.07, 0.06), hair);
-    beard.position.set(0, 0.08, -0.09);
-    this.head.add(beard);
+    if (look.beard) {
+      const beard = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.07, 0.06), hair);
+      beard.position.set(0, 0.08, -0.09);
+      this.head.add(beard);
+    }
+    if (look.longHair) {
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 0.1), hair);
+      back.position.set(0, 0.05, 0.08);
+      this.head.add(back);
+    }
     const nose = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.04), skin);
     nose.position.set(0, 0.15, -0.12);
     this.head.add(nose);
@@ -149,9 +184,9 @@ export class WalkerModel {
   pose(p: WalkerPose, time: number): void {
     const ph = p.runPhase;
     const sw = Math.sin(ph);
-    const stride = Math.min(1, p.speed / 7);
-    let hipsY = 0.95 - Math.abs(Math.cos(ph)) * 0.05 * stride;
-    let torsoPitch = -0.18 * stride; // lean forward (negative x-rotation tips forward toward -Z)
+    const stride = p.walk ? 0.42 : Math.min(1, p.speed / 7);
+    let hipsY = 0.95 - Math.abs(Math.cos(ph)) * (p.walk ? 0.02 : 0.05) * stride;
+    let torsoPitch = p.walk ? -0.03 : -0.18 * stride; // lean forward (negative x-rotation tips forward toward -Z)
     let torsoRoll = -p.lean * 0.15;
     let bodyPitch = 0;
     let bodyY = 0;
@@ -240,7 +275,7 @@ export class WalkerModel {
     this.armL.elbow.rotation.x = 0.9;
 
     // Leash arm: reach toward the dog. Tension straightens the arm.
-    const held = !p.outro || p.outro.reason === 'finish' || p.outro.reason === 'crash' || p.outro.reason === 'doubleHit';
+    const held = this.look.leash && (!p.outro || p.outro.reason === 'finish' || p.outro.reason === 'crash' || p.outro.reason === 'doubleHit');
     if (held) {
       const dir = p.leashLocal;
       const reach = 0.45 + Math.min(1, p.tension) * 0.55;

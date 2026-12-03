@@ -18,9 +18,55 @@ export const TUNING = {
     maxFrameDelta: 0.1,
   },
 
+  /**
+   * Street cross-section (x, metres; mirrored on the left):
+   *   0..3      one-way traffic lanes (cars come toward the walker), centres at ±1.5
+   *   3..5      parking strip: parked cars, trees, lamp posts, with gaps
+   *   5..8.5    sidewalk (raised kerb, visual only)
+   *   8.5..12   building fronts, unless a segment opens them (courtyard, park)
+   */
   street: {
-    /** Walkable half-width of every street segment. */
-    halfWidth: 6,
+    halfWidth: 12,
+    buildingLine: 8.5,
+    curb: 5,
+    parkingInner: 3,
+    laneCenters: [-1.5, 1.5],
+    laneHalfWidth: 1.5,
+    sidewalkCenter: 6.75,
+    curbHeight: 0.15,
+  },
+
+  traffic: {
+    /** Oncoming car speed range (m/s). */
+    minSpeed: 6,
+    maxSpeed: 9,
+    /** Gap between spawned cars at density 1 and density 0 (metres). */
+    denseGap: 28,
+    sparseGap: 90,
+    /** Cars spawn this far ahead of the walker. */
+    spawnAhead: 210,
+    brakeDecel: 11,
+    accel: 3,
+    /** Cars brake when something is in their lane closer than this + speed * brakeLookTime. */
+    brakeMargin: 3,
+    brakeLookTime: 1.1,
+    /** The dog only enters a lane if no car will reach it within this many seconds. */
+    dogSafeTime: 2.4,
+    carLength: 4.3,
+    carWidth: 1.9,
+  },
+
+  pedestrians: {
+    walkSpeed: 1.3,
+    /** Gap between spawned pedestrians at density 1 and density 0. */
+    denseGap: 14,
+    sparseGap: 60,
+    spawnAhead: 110,
+    radius: 0.3,
+    /** A bump makes the walker wobble: sideways push and short slowdown. */
+    bumpPush: 2.6,
+    wobbleDuration: 0.6,
+    wobbleSpeedFactor: 0.85,
   },
 
   human: {
@@ -94,15 +140,15 @@ export const TUNING = {
   },
 
   camera: {
-    distance: 7.2,
-    height: 5.0,
+    distance: 7.6,
+    height: 5.2,
     /** Look-at point ahead of the walker. */
     lookAhead: 9,
     lookHeight: 0.6,
     /** Route heading is sampled this far ahead so corners are visible early. */
     headingLookAhead: 7,
     followSharpness: 4.5,
-    fov: 58,
+    fov: 60,
   },
 
   tutorial: {

@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { TUNING } from '../config/tuning';
 import type { DogId } from '../content/dogs';
 import type { RunSim } from '../core/sim';
-import { DogModel, WalkerModel } from './characters';
+import { DogModel, PEDESTRIAN_LOOKS, WalkerModel } from './characters';
 import { LeashView } from './leash';
-import { WorldView } from './world';
+import { buildCar, CAR_COLORS, disposeGroup } from './vehicles';
+import { groundY, WorldView } from './world';
 
 const CAM = TUNING.camera;
 
@@ -30,6 +31,9 @@ export class GameRenderer {
   private humanRun = 0;
   private dogRun = 0;
   private trailEnd = new THREE.Vector3();
+  private readonly carViews = new Map<number, THREE.Group>();
+  private readonly pedViews = new Map<number, { model: WalkerModel; phase: number; root: THREE.Group }>();
+  private readonly lifeGroup = new THREE.Group();
   reducedMotion = false;
 
   constructor(private readonly container: HTMLElement) {
@@ -65,7 +69,7 @@ export class GameRenderer {
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
 
-    this.scene.add(this.world.group, this.walker.root, this.leash.mesh);
+    this.scene.add(this.world.group, this.walker.root, this.leash.mesh, this.lifeGroup);
     this.resize();
   }
 
@@ -81,6 +85,10 @@ export class GameRenderer {
   attach(sim: RunSim, dogId: DogId): void {
     this.sim = sim;
     this.world.setRoute(sim.route);
+    for (const g of this.carViews.values()) disposeGroup(g);
+    this.carViews.clear();
+    for (const p of this.pedViews.values()) disposeGroup(p.root);
+    this.pedViews.clear();
     if (!this.dog || this.dog.id !== dogId) {
       if (this.dog) this.scene.remove(this.dog.root);
       this.dog = new DogModel(dogId);
@@ -114,7 +122,7 @@ export class GameRenderer {
     this.world.syncCollected(sim.collected);
 
     // Walker
-    const hw = route.toWorld(hu.s, hu.x, hu.y);
+    const hw = route.toWorld(hu.s, hu.x, hu.y + groundY(hu.x));
     this.walker.root.position.set(hw.x, hw.y, hw.z);
     const lateralV = hu.vxPlayer + hu.vxLeash;
     const speedNow = sim.ended ? Math.max(0, 1 - sim.outroT / 0.8) * hu.speed : hu.speed;
@@ -122,7 +130,7 @@ export class GameRenderer {
     this.humanRun += dt * speedNow * 1.45;
 
     // Dog
-    const dw = route.toWorld(dg.s, dg.x, dg.y);
+    const dw = route.toWorld(dg.s, dg.x, dg.y + groundY(dg.x));
     this.dog.root.position.set(dw.x, dw.y, dw.z);
     const dogSpeed = sim.ended ? Math.max(0, 1 - sim.outroT / 1.1) * hu.speed : hu.speed;
     this.dog.root.rotation.y = -dw.heading - Math.atan2(dg.vx, Math.max(2, dogSpeed)) * 0.8;
@@ -185,10 +193,13 @@ export class GameRenderer {
     if (released) {
       if (sim.outroT < 0.05) this.trailEnd.copy(hand);
       // The free end of the leash drops and trails behind the dog.
-      const behind = route.toWorld(dg.s - 1.6, dg.x, 0.02);
-      this.trailEnd.lerp(new THREE.Vector3(behind.x, 0.02, behind.z), Math.min(1, dt * 6));
+      const gy = groundY(dg.x) + 0.02;
+      const behind = route.toWorld(dg.s - 1.6, dg.x, gy);
+      this.trailEnd.lerp(new THREE.Vector3(behind.x, gy, behind.z), Math.min(1, dt * 6));
     }
     this.leash.update(hand, harness, sim.ended ? 0.1 : lz.tension, warning, this.time, released, this.trailEnd);
+
+    this.updateLife(dt);
 
     // Camera: raised, trailing, looking ahead along the route.
     const target = route.pose(hu.s + CAM.headingLookAhead).heading;
@@ -216,11 +227,83 @@ export class GameRenderer {
       this.shake = Math.max(0, this.shake - dt * 1.5);
     }
     this.camera.lookAt(this.camLook);
+    this.world.fadeNear(this.camera.position);
 
     // Shadow camera follows the walker.
     const sunOffset = new THREE.Vector3(18, 30, 10);
     this.sun.position.copy(this.walker.root.position).add(sunOffset);
     this.sun.target.position.copy(this.walker.root.position).addScaledVector(fwd, 10);
+  }
+
+  /** Moving cars and pedestrians, created and removed as the simulation spawns them. */
+  private updateLife(dt: number): void {
+    const sim = this.sim!;
+    const route = sim.route;
+    const seen = new Set<number>();
+    for (const c of sim.life.cars) {
+      seen.add(c.id);
+      let g = this.carViews.get(c.id);
+      if (!g) {
+        g = new THREE.Group();
+        const car = buildCar(c.width, c.length, CAR_COLORS[c.color % CAR_COLORS.length], { lightsOn: true });
+        car.rotation.y = Math.PI; // facing the walker
+        g.add(car);
+        const brake = new THREE.Mesh(new THREE.BoxGeometry(c.width - 0.3, 0.12, 0.04), new THREE.MeshStandardMaterial({ color: 0xff2a1a, emissive: 0xff2010 }));
+        brake.position.set(0, 0.72, c.length / 2 + 0.05);
+        brake.name = 'brake';
+        g.add(brake);
+        this.carViews.set(c.id, g);
+        this.lifeGroup.add(g);
+      }
+      const w = route.toWorld(c.s, c.x, 0);
+      g.position.set(w.x, 0, w.z);
+      g.rotation.y = -w.heading;
+      const brake = g.getObjectByName('brake');
+      if (brake) brake.visible = c.braking;
+      // A little nose dip when braking.
+      g.rotation.x = c.braking && c.v > 0.5 ? -0.025 : 0;
+    }
+    for (const [id, g] of this.carViews) if (!seen.has(id)) {
+      disposeGroup(g);
+      this.carViews.delete(id);
+    }
+    seen.clear();
+    for (const p of sim.life.peds) {
+      seen.add(p.id);
+      let v = this.pedViews.get(p.id);
+      if (!v) {
+        const model = new WalkerModel(PEDESTRIAN_LOOKS[p.look % PEDESTRIAN_LOOKS.length]);
+        model.root.scale.setScalar(0.94 + (p.id % 5) * 0.03);
+        v = { model, phase: p.id, root: model.root };
+        this.pedViews.set(p.id, v);
+        this.lifeGroup.add(model.root);
+      }
+      const w = route.toWorld(p.s, p.x, groundY(p.x));
+      v.root.position.set(w.x, w.y, w.z);
+      v.root.rotation.y = -w.heading + (p.v < 0 ? Math.PI : 0);
+      v.phase += dt * Math.abs(p.v) * (p.bumpT > 0 ? 1 : 3.2);
+      v.model.pose(
+        {
+          runPhase: v.phase,
+          speed: Math.abs(p.v),
+          lean: p.bumpT > 0 ? Math.sin(p.bumpT * 14) * 0.8 : 0,
+          duck: 0,
+          airborne: false,
+          vy: 0,
+          stumble: p.bumpT > 0 ? 1 - p.bumpT : 1,
+          leashLocal: new THREE.Vector3(0, 0, -1),
+          tension: 0,
+          warning: false,
+          outro: null,
+          walk: true,
+        },
+        this.time,
+      );
+    }
+    for (const [id, v] of this.pedViews) if (!seen.has(id)) {
+      disposeGroup(v.root);
+      this.pedViews.delete(id);
+    }
   }
 
   render(): void {

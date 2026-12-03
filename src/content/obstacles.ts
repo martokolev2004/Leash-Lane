@@ -12,6 +12,8 @@ export interface ObstacleSpec {
   severity: 'light' | 'heavy';
   /** English noun used in result messages. */
   label: string;
+  /** The dog walks around it rather than hopping over (hydrants). */
+  dogAvoids?: boolean;
 }
 
 /**
@@ -34,4 +36,7 @@ export const OBSTACLES: Record<ObstacleKind, ObstacleSpec> = {
   stall: { cls: 'block', w: 2.6, d: 2.0, h: 2.2, severity: 'light', label: 'a market stall' },
   car: { cls: 'block', w: 1.9, d: 4.2, h: 1.45, severity: 'heavy', label: 'a parked car' },
   van: { cls: 'block', w: 2.1, d: 5.0, h: 2.2, severity: 'heavy', label: 'a delivery van' },
+  hydrant: { cls: 'low', w: 0.45, d: 0.45, h: 0.62, severity: 'light', label: 'a fire hydrant', dogAvoids: true },
+  tree: { cls: 'block', w: 1.0, d: 1.0, h: 3.0, severity: 'light', label: 'a tree' },
+  lamp: { cls: 'block', w: 0.35, d: 0.35, h: 4.5, severity: 'light', label: 'a lamp post' },
 };

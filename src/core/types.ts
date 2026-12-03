@@ -1,6 +1,7 @@
 /** Shared route and gameplay types. All positions are in route space (s, x, y). */
 
-export type InterestKind = 'opening' | 'scent';
+/** opening = gate or lane, scent = food, marker = hydrant/tree/post a dog must sniff. */
+export type InterestKind = 'opening' | 'scent' | 'marker';
 
 export type ObstacleKind =
   | 'crate'
@@ -17,12 +18,15 @@ export type ObstacleKind =
   | 'cafeTable'
   | 'stall'
   | 'car'
-  | 'van';
+  | 'van'
+  | 'hydrant'
+  | 'tree'
+  | 'lamp';
 
 /** low = jump over, overhead = duck under, block = steer around. */
 export type ObstacleClass = 'low' | 'overhead' | 'block';
 
-export type WallKind = 'courtyardWall' | 'gatePost' | 'kiosk' | 'hedge' | 'shopWall';
+export type WallKind = 'courtyardWall' | 'gatePost' | 'kiosk' | 'hedge' | 'shopWall' | 'building';
 
 export interface WallDef {
   s0: number;
@@ -79,7 +83,15 @@ export type PropDef =
   | { type: 'trees'; s0: number; s1: number; side: 'left' | 'right' }
   | { type: 'noBuildings'; s0: number; s1: number; side: 'left' | 'right' }
   | { type: 'marketStalls'; s0: number; s1: number }
-  | { type: 'scentPuff'; s: number; x: number };
+  | { type: 'scentPuff'; s: number; x: number }
+  | { type: 'crosswalk'; s: number };
+
+/** A stretch of building line that is open (courtyard recess, park). */
+export interface OpeningDef {
+  side: 'left' | 'right';
+  s0: number;
+  s1: number;
+}
 
 export interface SegmentData {
   /** Template id, e.g. "green_gate". */
@@ -95,6 +107,12 @@ export interface SegmentData {
   interests: InterestDef[];
   prompts: PromptDef[];
   props: PropDef[];
+  /** Building-line gaps; everywhere else x beyond the building line is solid. */
+  openings: OpeningDef[];
+  /** 0..1 oncoming traffic density (0 = no moving cars). */
+  traffic: number;
+  /** 0..1 pedestrian density on the sidewalks. */
+  pedestrians: number;
   /** Local s of the finish line, if this segment ends the walk. */
   finish?: number;
 }
@@ -108,6 +126,8 @@ export interface SegmentVariant {
   difficulty: number;
   /** Seeded random value source for small variations. */
   rand: () => number;
+  /** Moving cars and pedestrians (tests can turn them off). */
+  life: boolean;
 }
 
 export interface SegmentTemplate {

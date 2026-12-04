@@ -76,6 +76,8 @@ export interface BusinessState {
   /** Trust per daycare dog, kept across days. */
   trust: Record<string, number>;
   trialDone: boolean;
+  /** 0 = overgrown and full of junk .. YARD_TIDY_MAX = a proper daycare lawn. */
+  yardCondition: number;
   nextItemId: number;
   /** Short English messages for the home screen. */
   log: string[];
@@ -111,6 +113,7 @@ export function newBusiness(seed: number): BusinessState {
     daycare: [],
     trust: {},
     trialDone: false,
+    yardCondition: 0,
     nextItemId: 2,
     log: [],
   };
@@ -383,6 +386,40 @@ export function storeYardItem(b: BusinessState, id: number): boolean {
 }
 
 /** Give a daycare dog a treat from shop stock. Builds trust once per day. */
+export const YARD_TIDY_MAX = 4;
+/** Rubbish bags, grass seed, a tin of paint. */
+export const TIDY_COST = 5;
+
+const TIDY_LINES = [
+  'You pulled out the worst of the weeds and rolled the old tyre out to the bins.',
+  'The broken crate and the rubbish bags are gone. You scattered grass seed on the bare patches.',
+  'You fixed the fence: new rails, straight posts. The mud patch is filling in with grass.',
+  'Fresh paint on the fence, the lawn is thick and even. It finally looks like a daycare.',
+];
+
+/** Why the yard can't be tidied right now (null = it can). */
+export function tidyBlocked(b: BusinessState): null | 'done' | 'phase' | 'cash' {
+  if (b.yardCondition >= YARD_TIDY_MAX) return 'done';
+  if (b.phase !== 'morning' && b.phase !== 'day') return 'phase';
+  if (b.cash < TIDY_COST) return 'cash';
+  return null;
+}
+
+/** Spend a part of the day working on the yard. Uses a job slot. */
+export function tidyYard(b: BusinessState): string | null {
+  const block = tidyBlocked(b);
+  if (block) return block;
+  b.cash -= TIDY_COST;
+  const line = TIDY_LINES[b.yardCondition];
+  b.yardCondition += 1;
+  const wasDay = b.phase === 'day';
+  advanceAfterJob(b);
+  // Going into the afternoon adds the pickup news; keep the tidy-up line first.
+  b.log = wasDay ? [line, ...b.log] : [line];
+  callNextCustomer(b);
+  return null;
+}
+
 export function giveTreat(b: BusinessState, dog: DogId): string | null {
   const d = b.daycare.find((x) => x.dog === dog);
   if (!d) return 'That dog isn’t here today.';
@@ -402,9 +439,10 @@ function enterAfternoon(b: BusinessState): void {
   const msgs: string[] = [];
   for (const d of b.daycare) {
     const def = DAYCARE_CLIENTS.find((c) => c.dog === d.dog);
-    const tip = def ? def.tipPerTrust * d.trust : 0;
+    // Trust earns a tip; a tidier yard lets you charge a little more.
+    const tip = (def ? def.tipPerTrust * d.trust : 0) + b.yardCondition;
     b.cash += d.fee + tip;
-    msgs.push(`${d.owner} picked up ${d.dog === 'beagle' ? 'Milo' : 'her dog'}: +€${d.fee}${tip ? ` (+€${tip} tip)` : ''}. “${def?.pickUpLine ?? 'Thanks!'}”`);
+    msgs.push(`${d.owner} picked up ${d.dog === 'beagle' ? 'Milo' : 'her dog'}: +€${d.fee}${tip ? ` (+€${tip} extra)` : ''}. “${def?.pickUpLine ?? 'Thanks!'}”`);
   }
   b.daycare = [];
   b.log = msgs;
@@ -551,6 +589,7 @@ export function validateBusiness(raw: unknown): BusinessState | null {
   b.trust = {};
   if (r.trust && typeof r.trust === 'object') for (const [k, v] of Object.entries(r.trust)) if (isDogId(k)) b.trust[k] = int(v, 0, 999) ?? 0;
   b.trialDone = r.trialDone === true;
+  b.yardCondition = int(r.yardCondition, 0, YARD_TIDY_MAX) ?? 0;
   b.log = Array.isArray(r.log) ? r.log.filter((x): x is string => typeof x === 'string').slice(0, 6) : [];
   return b;
 }

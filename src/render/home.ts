@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { ITEM_IDS, ITEMS, YARD, type ItemId, type YardItemKind } from '../content/business';
 import type { DogId } from '../content/dogs';
-import { footprint, placementValid, yardWidth, type BusinessState, type Phase } from '../core/business';
+import { footprint, placementValid, yardWidth, YARD_TIDY_MAX, type BusinessState, type Phase } from '../core/business';
 import { makeRng } from '../core/rng';
 import { DogModel, PEDESTRIAN_LOOKS, WalkerModel, WALKER_LOOK } from './characters';
 import { baseBox } from './geom';
-import { facadeMaterial, mat, PALETTE, pavingMaterial, signMaterial } from './materials';
+import { facadeMaterial, grassMaterial, grassTuftGeometry, grassTuftMaterial, mat, PALETTE, pavingMaterial, scatterTufts, signMaterial } from './materials';
 
 /** World layout of the home base: the shop on the left, the yard to its right. */
 const SHOP = { x0: -11, x1: -2, z0: -4.5, z1: 2.5, h: 3.6 };
@@ -125,8 +125,11 @@ export class HomeView {
     walk.receiveShadow = true;
     this.scene.add(walk);
     this.add(new THREE.BoxGeometry(120, 0.14, 0.2), mat(0xa29d93), 5, 0.07, 7.5);
-    const back = this.add(new THREE.PlaneGeometry(120, 40), mat(PALETTE.verge), 5, 0.01, -20);
-    back.rotation.x = -Math.PI / 2;
+    this.scene.add(grassPlane(120, 40, 5, -20, 0.01, 0.3, 2));
+    const rand = makeRng(5);
+    // Tufts along the edges of the pavement and behind the shop.
+    this.scene.add(scatterTufts(260, -30, 30, 2.6, 3.4, 0.55, rand, 0.01));
+    this.scene.add(scatterTufts(320, -30, 30, -9, -4.8, 0.6, rand, 0.01));
     const colors = ['#e8d9b8', '#d9c09a', '#c9d3b8', '#e3c4b0'];
     for (let i = 0; i < 6; i++) {
       const w = 12;
@@ -298,48 +301,120 @@ export class HomeView {
   }
 
   private syncYard(b: BusinessState): void {
-    const key = `${b.yardExtensions}|` + b.yard.map((i) => `${i.id}:${i.kind}:${i.x.toFixed(2)}:${i.z.toFixed(2)}:${i.rot}`).join(';');
+    const key = `${b.yardExtensions}|${b.yardCondition}|` + b.yard.map((i) => `${i.id}:${i.kind}:${i.x.toFixed(2)}:${i.z.toFixed(2)}:${i.rot}`).join(';');
     if (key === this.yardKey) return;
     this.yardKey = key;
     for (const g of [this.yardGroup, this.itemsGroup])
       for (const c of [...g.children]) {
         g.remove(c);
-        c.traverse((m) => (m as THREE.Mesh).geometry?.dispose());
+        disposeOwned(c);
       }
     const W = yardWidth(b);
     const D = YARD.depth;
     const cx = yardCenterX(b);
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(W, D), mat(0x6f9a4c));
-    grass.rotation.x = -Math.PI / 2;
-    grass.position.set(cx, 0.02, YARD_Z);
-    grass.receiveShadow = true;
-    this.yardGroup.add(grass);
-    // Fence with a gate gap toward the street.
-    const wood = mat(0xb08a5a);
-    const post = (x: number, z: number) => this.add(baseBox(0.12, 1.1, 0.12), wood, x, 0, z, this.yardGroup);
-    const rail = (x0: number, z0: number, x1: number, z1: number) => {
-      const len = Math.hypot(x1 - x0, z1 - z0);
-      const m = this.add(new THREE.BoxGeometry(len, 0.08, 0.06), wood, (x0 + x1) / 2, 0.85, (z0 + z1) / 2, this.yardGroup);
-      m.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
-      const m2 = m.clone();
-      m2.position.y = 0.45;
-      this.yardGroup.add(m2);
-    };
+    const cond = b.yardCondition; // 0 = neglected .. 4 = proper lawn
+    const t = cond / YARD_TIDY_MAX;
+    const rand = makeRng(911 + b.yardExtensions * 13);
     const xL = cx - W / 2;
     const xR = cx + W / 2;
     const zB = YARD_Z - D / 2;
     const zF = YARD_Z + D / 2;
+
+    // Ground: worn, patchy grass that thickens as the yard is tidied.
+    this.yardGroup.add(grassPlane(W, D, cx, YARD_Z, 0.02, 1 - t * 0.9, 3 + cond));
+    this.yardGroup.add(scatterTufts(Math.round(W * D * (1.2 + t * 2.6)), xL + 0.2, xR - 0.2, zB + 0.2, zF - 0.2, 0.25 + t * 0.7, rand, 0.02));
+
+    // Mess that goes away step by step.
+    if (cond < 3) {
+      // A muddy patch where the drainpipe empties.
+      const mud = new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshStandardMaterial({ color: 0x5a4430, roughness: 0.35, metalness: 0.05 }));
+      mud.rotation.x = -Math.PI / 2;
+      mud.scale.set(1.5 - cond * 0.4, 0.9 - cond * 0.2, 1);
+      mud.position.set(xL + 6.4, 0.03, zB + 1.7);
+      mud.receiveShadow = true;
+      this.yardGroup.add(mud);
+    }
+    if (cond < 4) {
+      // Tall weeds along the fence and in clumps, with dandelions and a thistle or two.
+      const weeds = Math.round((YARD_TIDY_MAX - cond) * W * 1.6);
+      const wm = new THREE.InstancedMesh(grassTuftGeometry(), grassTuftMaterial(), weeds);
+      const m4 = new THREE.Matrix4();
+      const col = new THREE.Color();
+      for (let i = 0; i < weeds; i++) {
+        const edge = rand() < 0.65;
+        const x = edge ? (rand() < 0.5 ? xL + 0.25 + rand() * 0.5 : xR - 0.25 - rand() * 0.5) : xL + 0.4 + rand() * (W - 0.8);
+        const z = edge ? zB + 0.2 + rand() * (D - 0.4) : rand() < 0.5 ? zB + 0.25 + rand() * 0.6 : zF - 0.3 - rand() * 0.5;
+        const sc = 2.2 + rand() * 2.2;
+        m4.compose(new THREE.Vector3(x, 0.02, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rand() * 6, 0)), new THREE.Vector3(sc * 0.8, sc, sc * 0.8));
+        wm.setMatrixAt(i, m4);
+        wm.setColorAt(i, col.setHex(rand() < 0.6 ? 0x5e6e2e : 0x7a7a3a));
+      }
+      this.yardGroup.add(wm);
+      const flowers = (YARD_TIDY_MAX - cond) * 8;
+      for (let i = 0; i < flowers; i++) {
+        const thistle = rand() < 0.25;
+        const f = new THREE.Mesh(new THREE.SphereGeometry(thistle ? 0.06 : 0.04, 6, 4), mat(thistle ? 0x8a5aa0 : 0xf2d040));
+        f.position.set(xL + 0.3 + rand() * (W - 0.6), 0.35 + rand() * 0.3, zB + 0.3 + rand() * (D - 0.6));
+        this.yardGroup.add(f);
+      }
+    }
+    if (cond < 1) {
+      // An old tyre and a split rubbish bag.
+      const tyre = this.add(new THREE.TorusGeometry(0.32, 0.12, 8, 16), mat(0x1c1c1c, { rough: 0.9 }), xR - 1.4, 0.12, zB + 1.0, this.yardGroup);
+      tyre.rotation.x = Math.PI / 2;
+      for (const [dx, dz] of [[0, 0], [0.45, 0.2]]) {
+        const bag = this.add(new THREE.IcosahedronGeometry(0.32, 1), mat(0x202326, { rough: 0.3 }), xL + 3.4 + dx, 0.24, zF - 0.8 + dz, this.yardGroup);
+        bag.scale.set(1, 0.8, 0.9);
+      }
+    }
+    if (cond < 2) {
+      // A broken crate and a rusty bucket on its side.
+      const plank = mat(0x8a6a48);
+      for (let i = 0; i < 4; i++) {
+        const p = this.add(new THREE.BoxGeometry(0.8, 0.04, 0.14), plank, xR - 3 + i * 0.12, 0.04 + i * 0.03, zF - 1.2 + i * 0.1, this.yardGroup);
+        p.rotation.set(0, i * 0.5, (i - 1.5) * 0.15);
+      }
+      const bucket = this.add(new THREE.CylinderGeometry(0.16, 0.12, 0.3, 10, 1, true), new THREE.MeshStandardMaterial({ color: 0x8a5a3a, side: THREE.DoubleSide, roughness: 0.8, metalness: 0.3 }), xL + 5.2, 0.16, zB + 0.7, this.yardGroup);
+      bucket.rotation.z = Math.PI / 2;
+    }
+
+    // Fence: broken and weathered at first, repaired at 2, painted at 4.
+    const fenceColor = cond >= 4 ? 0xf2efe8 : cond >= 2 ? 0xb08a5a : 0x8a7a66;
+    const wood = mat(fenceColor);
+    const broken = cond === 0 ? 0.3 : cond === 1 ? 0.15 : 0;
+    const post = (x: number, z: number) => {
+      const p = this.add(baseBox(0.12, 1.1, 0.12), wood, x, 0, z, this.yardGroup);
+      if (broken) p.rotation.set((rand() - 0.5) * broken * 0.8, 0, (rand() - 0.5) * broken * 0.8);
+    };
+    const rails = (x0: number, z0: number, x1: number, z1: number) => {
+      const steps = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 1.25));
+      for (let i = 0; i < steps; i++) {
+        const ax = x0 + ((x1 - x0) * i) / steps;
+        const az = z0 + ((z1 - z0) * i) / steps;
+        const bx = x0 + ((x1 - x0) * (i + 1)) / steps;
+        const bz = z0 + ((z1 - z0) * (i + 1)) / steps;
+        for (const y of [0.85, 0.45]) {
+          if (rand() < broken) continue; // missing rail
+          const len = Math.hypot(bx - ax, bz - az);
+          const r = this.add(new THREE.BoxGeometry(len, 0.08, 0.06), wood, (ax + bx) / 2, y, (az + bz) / 2, this.yardGroup);
+          r.rotation.y = -Math.atan2(bz - az, bx - ax);
+          if (broken && rand() < broken) r.rotation.z = (rand() - 0.5) * 0.5; // hanging off one nail
+        }
+      }
+    };
     for (let x = xL; x <= xR + 0.01; x += 1.25) {
       post(x, zB);
       if (Math.abs(x - (xL + 2)) > 1) post(x, zF);
     }
     for (let z = zB; z <= zF + 0.01; z += 1.25) post(xR, z);
-    rail(xL, zB, xR, zB);
-    rail(xR, zB, xR, zF);
-    rail(xL + 2.8, zF, xR, zF);
-    rail(xL, zF, xL + 1.2, zF);
-    const yardSign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.5), signMaterial('DAYCARE', '#c0702f'));
+    rails(xL, zB, xR, zB);
+    rails(xR, zB, xR, zF);
+    rails(xL + 2.8, zF, xR, zF);
+    rails(xL, zF, xL + 1.2, zF);
+    const signText = cond >= 2 ? 'DAYCARE' : 'DAYCARE · SOON';
+    const yardSign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.5), signMaterial(signText, cond >= 2 ? '#c0702f' : '#7a6a5a'));
     yardSign.position.set(xL + 4.5, 1.25, zF + 0.05);
+    if (cond < 2) yardSign.rotation.z = -0.06;
     this.yardGroup.add(yardSign);
     this.syncLots(b);
     for (const it of b.yard) {
@@ -358,7 +433,7 @@ export class HomeView {
   private syncLots(b: BusinessState): void {
     for (const c of [...this.lotsGroup.children]) {
       this.lotsGroup.remove(c);
-      c.traverse((m) => (m as THREE.Mesh).geometry?.dispose());
+      disposeOwned(c);
     }
     const rand = makeRng(77);
     const D = YARD.depth;
@@ -366,16 +441,22 @@ export class HomeView {
       const x0 = YARD_X0 + YARD.baseWidth + i * YARD.extension;
       const x1 = x0 + YARD.extension;
       const cx = (x0 + x1) / 2;
-      const dirt = new THREE.Mesh(new THREE.PlaneGeometry(YARD.extension, D), mat(0x8a7a5a));
-      dirt.rotation.x = -Math.PI / 2;
-      dirt.position.set(cx, 0.021, YARD_Z);
-      dirt.receiveShadow = true;
-      this.lotsGroup.add(dirt);
-      for (let k = 0; k < 14; k++) {
-        const weed = new THREE.Mesh(new THREE.ConeGeometry(0.18 + rand() * 0.2, 0.4 + rand() * 0.6, 5), mat(rand() < 0.5 ? 0x6b7a3a : 0x7f8a46));
-        weed.position.set(x0 + 0.3 + rand() * (YARD.extension - 0.6), 0.25, YARD_Z - D / 2 + 0.3 + rand() * (D - 0.6));
-        weed.castShadow = true;
-        this.lotsGroup.add(weed);
+      this.lotsGroup.add(grassPlane(YARD.extension, D, cx, YARD_Z, 0.021, 1, 20 + i));
+      this.lotsGroup.add(scatterTufts(70, x0 + 0.1, x1 - 0.1, YARD_Z - D / 2 + 0.1, YARD_Z + D / 2 - 0.1, 0.1, rand, 0.02));
+      const tall = scatterTufts(40, x0 + 0.1, x1 - 0.1, YARD_Z - D / 2 + 0.1, YARD_Z + D / 2 - 0.1, 0.05, rand, 0.02);
+      tall.scale.set(1, 1, 1);
+      for (let k = 0; k < tall.count; k++) {
+        const m4 = new THREE.Matrix4();
+        tall.getMatrixAt(k, m4);
+        m4.multiply(new THREE.Matrix4().makeScale(2.4, 3.4, 2.4));
+        tall.setMatrixAt(k, m4);
+      }
+      this.lotsGroup.add(tall);
+      for (let k = 0; k < 6; k++) {
+        const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35 + rand() * 0.3, 0), mat(0x5e6e2e));
+        bush.position.set(x0 + 0.4 + rand() * (YARD.extension - 0.8), 0.25, YARD_Z - D / 2 + 0.5 + rand() * (D - 1));
+        bush.castShadow = true;
+        this.lotsGroup.add(bush);
       }
       // A rusty old fence along the street side.
       const rust = mat(0x7a5a3a, { metal: 0.4, rough: 0.8 });
@@ -730,4 +811,33 @@ export function buildYardItem(kind: YardItemKind): THREE.Group {
       break;
   }
   return g;
+}
+
+/** A flat grass rectangle with the texture tiled every 3 m. */
+function grassPlane(w: number, d: number, x: number, z: number, y: number, wear: number, seed: number): THREE.Mesh {
+  const base = grassMaterial(Math.round(wear * 4) / 4, seed % 5);
+  const m = base.clone();
+  m.map = base.map!.clone();
+  m.map.needsUpdate = true;
+  m.map.repeat.set(w / 3, d / 3);
+  m.userData.owned = true;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(x, y, z);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Dispose geometry (except the shared tuft) and materials created for one object. */
+function disposeOwned(o: THREE.Object3D): void {
+  o.traverse((c) => {
+    const mesh = c as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.geometry !== grassTuftGeometry()) mesh.geometry.dispose();
+    const m = mesh.material as THREE.Material;
+    if (m.userData?.owned) {
+      (m as THREE.MeshStandardMaterial).map?.dispose();
+      m.dispose();
+    }
+  });
 }

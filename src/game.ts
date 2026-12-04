@@ -14,6 +14,7 @@ import {
   placeYardItem,
   serveCustomer,
   storeYardItem,
+  tidyYard,
   type BusinessState,
 } from './core/business';
 import { Input } from './core/input';
@@ -129,6 +130,10 @@ export class Game {
         else this.sfx.bark(dog === 'beagle');
       }),
       setView: (v) => this.setHomeView(v),
+      tidy: () => this.shopAction((b) => {
+        const err = tidyYard(b);
+        if (!err) this.sfx.land();
+      }),
       nextPhase: () => this.shopAction((b) => {
         this.home.cancelPlacement();
         nextPhase(b);

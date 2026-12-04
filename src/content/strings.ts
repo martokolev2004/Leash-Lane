@@ -165,6 +165,14 @@ export const STRINGS = {
       treat: 'Give a treat',
       trust: (n: number) => `Trust ${n}`,
       size: (w: number, cap: number) => `Yard ${w} m wide · room for ${cap} daycare dog${cap === 1 ? '' : 's'}`,
+      condition: ['Overgrown and full of junk', 'Weeded, but still a mess', 'Clean, the fence is fixed', 'A decent lawn', 'A proper daycare lawn'],
+      conditionNote: 'A tidier yard earns €1 more per daycare dog for each step.',
+      tidy: (cost: number) => `Tidy up the yard (€${cost}, takes part of the day)`,
+      tidyBlocked: {
+        done: 'The yard is in great shape.',
+        phase: 'Yard work is done in the morning and daytime.',
+        cash: 'Not enough cash for bags and grass seed.',
+      },
     },
     walk: {
       heading: 'Evening walk',

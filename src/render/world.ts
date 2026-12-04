@@ -4,7 +4,7 @@ import { makeRng } from '../core/rng';
 import type { PlacedSegment, Route, RouteObstacle } from '../core/route';
 import type { PropDef } from '../core/types';
 import { Batch, baseBox, boxAlong, placeAt, routeMatrix, surfaceStrip } from './geom';
-import { asphaltMaterial, cobbleMaterial, facadeMaterial, mat, PALETTE, pavingMaterial, signMaterial } from './materials';
+import { asphaltMaterial, cobbleMaterial, facadeMaterial, grassMaterial, grassTuftGeometry, grassTuftMaterial, mat, PALETTE, pavingMaterial, signMaterial } from './materials';
 import { buildObstacle } from './obstacleModels';
 
 const ST = TUNING.street;
@@ -161,7 +161,7 @@ export class SegmentView {
       own(boxAlong(r, s0, s1, k0, k0 + 0.18, 0, KERB + 0.01, 1), curbMat);
       own(surfaceStrip(r, s0, s1, side > 0 ? CURB : -FRONT - 0.3, side > 0 ? FRONT + 0.3 : -CURB, KERB, 2), paving);
       // Ground behind the building line (courtyards and parks draw over this).
-      own(surfaceStrip(r, s0, s1, side > 0 ? FRONT + 0.3 : -FRONT - 30, side > 0 ? FRONT + 30 : -FRONT - 0.3, KERB - 0.01, 3), mat(PALETTE.verge));
+      own(surfaceStrip(r, s0, s1, side > 0 ? FRONT + 0.3 : -FRONT - 30, side > 0 ? FRONT + 30 : -FRONT - 0.3, KERB - 0.01, 3), grassMaterial(0.3, 2));
     }
   }
 
@@ -248,12 +248,29 @@ export class SegmentView {
   }
 
   private buildStreetFurniture(b: Batch, s0: number, s1: number, rand: () => number): void {
-    // Park trees stand behind the walkable park path.
+    // Park trees stand behind the walkable park path, in long uneven grass.
     const trunk = mat(PALETTE.trunk);
     const leaves = mat(PALETTE.foliage);
     for (const p of this.seg.props) {
       if (p.type !== 'trees') continue;
       const sx = p.side === 'left' ? -1 : 1;
+      const n = Math.round((Math.min(s1, p.s1) - Math.max(s0, p.s0)) * 6);
+      if (n > 0) {
+        const tufts = new THREE.InstancedMesh(grassTuftGeometry(), grassTuftMaterial(), n);
+        const m4 = new THREE.Matrix4();
+        const col = new THREE.Color();
+        for (let i = 0; i < n; i++) {
+          const ts = Math.max(s0, p.s0) + rand() * (Math.min(s1, p.s1) - Math.max(s0, p.s0));
+          const tx = sx * (9.1 + rand() * 12);
+          const w = this.route.toWorld(ts, tx, KERB);
+          const sc = 0.8 + rand() * 1.4;
+          m4.compose(new THREE.Vector3(w.x, KERB, w.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rand() * 6, 0)), new THREE.Vector3(sc, sc * (0.8 + rand() * 0.8), sc));
+          tufts.setMatrixAt(i, m4);
+          tufts.setColorAt(i, col.setHex(rand() < 0.6 ? 0x5a8a36 : 0x8a9a4a));
+        }
+        tufts.receiveShadow = true;
+        this.group.add(tufts);
+      }
       for (let s = Math.max(s0, p.s0) + rand() * 3; s < Math.min(s1, p.s1); s += 5 + rand() * 3) {
         for (const x of [13 + rand() * 1.5, 16 + rand() * 4]) {
           const h = 2.6 + rand() * 1.4;
@@ -438,7 +455,7 @@ export class SegmentView {
         break;
       }
       case 'lane': {
-        const surf = p.surface === 'cobble' ? cobbleMaterial() : mat(p.surface === 'path' ? PALETTE.path : PALETTE.verge);
+        const surf = p.surface === 'cobble' ? cobbleMaterial() : p.surface === 'grass' ? grassMaterial(0.2, 3) : mat(PALETTE.path);
         const g = surfaceStrip(r, p.s0, p.s1, p.x0, p.x1, KERB + 0.01, 2);
         b.add(g, surf);
         g.dispose();

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ITEMS } from '../src/content/business';
 import {
+  TIDY_COST,
+  tidyBlocked,
+  tidyYard,
   buyYardItem,
   finishJob,
   giveTreat,
@@ -201,5 +204,30 @@ describe('saving the shop', () => {
     const reloaded = new SaveStore(mem);
     expect(reloaded.data.business!.cash).toBe(cash);
     expect(JSON.parse(mem.map.get(SAVE_KEY)!).version).toBe(2);
+  });
+});
+
+describe('tidying the yard', () => {
+  it('starts overgrown, costs a little and a part of the day per step', () => {
+    const b = newBusiness(12);
+    expect(b.yardCondition).toBe(0);
+    const cash = b.cash;
+    expect(tidyYard(b)).toBeNull();
+    expect(b.yardCondition).toBe(1);
+    expect(b.cash).toBe(cash - TIDY_COST);
+    expect(b.phase).toBe('day');
+    expect(tidyYard(b)).toBeNull();
+    expect(b.phase).toBe('afternoon');
+    expect(tidyBlocked(b)).toBe('phase');
+  });
+
+  it('a tidier yard earns more at pickup', () => {
+    const b = newBusiness(13);
+    b.yardCondition = 3;
+    b.daycare = [{ dog: 'beagle', owner: 'Nadia', fee: 15, trust: 0, fedToday: false }];
+    b.phase = 'day';
+    const cash = b.cash;
+    nextPhase(b);
+    expect(b.cash).toBe(cash + 15 + 3);
   });
 });

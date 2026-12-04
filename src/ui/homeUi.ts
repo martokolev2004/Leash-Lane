@@ -1,7 +1,7 @@
 import { ITEM_IDS, ITEMS, YARD, YARD_ITEMS, type ItemId, type Job, type YardItemKind } from '../content/business';
 import { DOGS, type DogId } from '../content/dogs';
 import { STRINGS } from '../content/strings';
-import { jobBlocked, orderCost, supplierListings, yardCapacity, yardWidth, type BusinessState } from '../core/business';
+import { jobBlocked, orderCost, supplierListings, TIDY_COST, tidyBlocked, yardCapacity, yardWidth, type BusinessState } from '../core/business';
 import type { SaveData } from '../core/save';
 import type { HomeCamera } from '../render/home';
 import { h } from './dom';
@@ -18,6 +18,7 @@ export interface HomeActions {
   placeYard(kind: YardItemKind): void;
   giveTreat(dog: DogId): void;
   nextPhase(): void;
+  tidy(): void;
   setView(view: HomeCamera): void;
   startFree(dog: DogId): void;
   replayIntro(): void;
@@ -260,6 +261,16 @@ export class HomeUi {
       {},
       h('h3', {}, S.yard.heading),
       h('p', { class: 'meta' }, S.yard.size(yardWidth(b), yardCapacity(b))),
+      h('div', { class: 'condition' }, ...S.yard.condition.slice(1).map((_, i) => h('span', { class: `pip${i < b.yardCondition ? ' on' : ''}` })), h('strong', {}, ' ', S.yard.condition[b.yardCondition])),
+      ...(() => {
+        const block = tidyBlocked(b);
+        return block === 'done'
+          ? [h('p', { class: 'note good' }, S.yard.tidyBlocked.done)]
+          : [
+              this.btn(S.yard.tidy(TIDY_COST), () => this.actions.tidy(), { primary: !block && b.yardCondition < 2, disabled: !!block, id: 'btn-tidy', small: true }),
+              block ? h('p', { class: 'note bad' }, S.yard.tidyBlocked[block]) : h('p', { class: 'meta' }, S.yard.conditionNote),
+            ];
+      })(),
       ...rows,
       h('p', { class: 'meta' }, S.yard.help),
       b.yardExtensions < YARD.maxExtensions ? h('p', { class: 'meta' }, S.lotHint) : '',

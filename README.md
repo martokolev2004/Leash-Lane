@@ -50,7 +50,7 @@ Menus work with Tab / arrow keys and Enter.
    - **Job board:** every run has a reason — a delivery to an address, a supply run to Market Square, a paid walk to the park, or Nadia's trial walk with Milo. Up to two jobs fit in a day.
    - **Counter:** a customer describes what they need; hand over the right item from stock.
    - **Supplier:** order stock with cash, then pick it up with a supply run.
-   - **Yard:** buy a water bowl, a play tunnel or a fence extension; place, move (click), rotate (R) and put away (Delete) with the mouse.
+   - **Yard:** it starts overgrown and full of junk. **Tidy up the yard** (€5, takes part of the day) step by step; a tidier yard earns more from daycare. Buy a water bowl, a play tunnel or a fence extension; place, move (click), rotate (R) and put away (Delete) with the mouse.
    - **Views:** Outside / Inside the shop / Yard buttons at the top, or click the shop or the yard. Esc steps back out. The empty lots to the right of the yard are where the park grows.
    - **Next part of the day:** morning → daytime → late afternoon (owners collect their dogs and pay) → evening (your dog goes to its doghouse) → next morning.
    - **Evening walk:** a Free Run with any unlocked dog.

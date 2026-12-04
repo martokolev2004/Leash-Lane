@@ -49,7 +49,22 @@ All player-facing text is English. Team discussion can happen in any language, b
 - Take another dog on a familiar map and feel how its habits change the timing.
 - Beat your personal best for a dog on a map.
 
-### 2.3 Across the campaign [Planned]
+### 2.3 Why you are running: every run starts at the shop [Shipped]
+The player never runs "somewhere" for no reason. Every outing is a job from the pet shop's job board:
+
+| Job | Why you go out | Destination | Reward |
+| --- | --- | --- | --- |
+| Delivery | A customer ordered an item and can't come in | Their address (finish banner shows it) | Item price + €4, +1 reputation; one unit leaves stock |
+| Supply run | You paid the supplier; the boxes wait at the market | Market Square | The order goes onto the shelves |
+| Paid walk | An owner is busy and pays for a walk | City Park | €12, +1 reputation |
+| Trial walk | Nadia wants to see how you handle Milo | Market Square | Milo comes to daycare and can be walked |
+| Evening walk (Free Run) | Just you and a dog | Nowhere: as far as you like | Flyers and personal bests |
+
+Why run and not walk: the dog sets the pace (the game's premise), and the clock matters. Up to **two jobs fit in a day**, and every job run moves the day forward whatever the result. A failed job pays nothing but stays on the board while the day allows.
+
+**Flyers.** What you pick up along the route are the shop's flyers, posted as you pass doors and letterboxes. Flyers are the link from running to the shop: every 15 flyers bring one more counter customer the next day (up to 4 a day), and every 30 add +1 reputation. Internally the pickup is still called a treat (`treats` in the simulation and save data).
+
+### 2.4 Across the campaign [Planned]
 You inherit an old pet shop with a yard beside it, and you have very little money. Walking dogs and working the counter slowly bring in customers. The yard becomes a daycare park. Good walks lead to recommendations and invitations outside the neighborhood. Once the business can pay for a shift, you hire help and spend more time out on runs. The campaign ends with the official opening of the finished park, with familiar people and dogs returning for the event.
 
 Shop and park activities are short and sit between runs. The way back into the next route is always one or two inputs away.
@@ -302,17 +317,36 @@ Habits change how the same geometry plays: a big dog needs a wider entry into a 
 
 ---
 
-## 11. Pet shop and currency [Planned]
+## 11. Pet shop and currency [Partial: shop, stock, counter, supplier and jobs shipped; staff planned]
 
-- **Home base:** an inherited pet shop next to the daycare yard. It starts with a modest stock, little money and a few regulars. Signs of use and history show around the shop, and short story beats mark each improvement.
-- **Treats** (earned in runs; the demo already saves the total) unlock supplier listings, park equipment and cosmetics.
+**Shipped in the demo (`src/core/business.ts`, `src/content/business.ts`, `src/render/home.ts`, `src/ui/homeUi.ts`):**
+- After the first walk the player arrives at the late aunt's pet shop: a cut-away 3D shop (counter, open shelves that show the real stock, the shopkeeper, a customer at the counter) next to the fenced daycare yard.
+- **Cash** (€, starts at €40) comes from jobs, counter sales and daycare pickups. **Reputation** comes from jobs and flyers and unlocks supplier listings and yard items.
+- **Stock:** Small Harness (buy €8 / sell €15), Training Treats (€3 / €6), Rubber Ball (€2 / €5, reputation 2), Long Leash (€6 / €12, reputation 5).
+- **Supplier:** choose quantities, pay up front; the order waits at Market Square until a supply run brings it home. One order at a time.
+- **Counter:** a customer describes a need in one line ("She's bored all day. Anything she can chase?"); you hand over an item or say you don't have it. Right item = sale; wrong item or empty shelf = the customer leaves.
+- **Job board:** see §2.3. Deliveries need the item in stock.
+
+**Planned:**
+- **Treats as supplier currency** were replaced by flyers (§2.3); supplier access now follows reputation.
 - **Cash** comes from paid walks, shop sales and daycare. It pays for stock, salaries and improvements.
 - **Example loop:** a run earns enough treats to unlock a supplier's harness listing. A paid walk gives you the cash to order three. One sells to a returning customer, one stays in stock, and you use one yourself. Items you take from stock reduce it just like a sale. Costs and counts are always shown plainly.
 - **Counter:** a customer asks for an item or describes a need, and you pick from stock ("Small Harness", "Training Treats", "Rubber Ball"). Feedback is immediate and stock and cash update. There is no packing minigame. If an item is out of stock the sale is missed; take a paid walk and restock.
 - **Economy target:** the next goal is always within reach. When cash runs low, a paying walk is the obvious answer.
 - **Staff:** once regular sales cover a first shift, you post a job ad and choose between two applicants with visible differences. One sells more; the other can also handle daycare intake while you are away. Each shift has a fixed pay. Staffed shifts serve ordinary customers based on stock and demand, and the sales are summarized when you return. A later hire handles daycare.
 
-## 12. Daycare park and the day [Planned]
+## 12. Daycare park and the day [Partial: day, yard, placement and Milo's daycare shipped; staff intake planned]
+
+**Shipped in the demo:**
+- The day has four parts: **Morning** (drop-offs, the board), **Daytime** (jobs and customers), **Late afternoon** (owners collect and pay), **Evening** (your dog walks to its doghouse and lies down; jobs are closed; the evening walk is still available). A big button moves to the next part; job runs also move it. Lighting changes with the time of day.
+- After Milo's trial, Nadia drops him off every morning (€15, plus €1 per trust level when she collects).
+- **Views:** the shop screen has three cameras: **Outside** (the whole lot), **Inside the shop** (standing by the door, looking at the counter, the shelves with the real stock, the shopkeeper and the customer) and **Yard** (close over the daycare). Click the shop or the yard in the outside view to go closer; Esc steps back out. The Counter and Supplier tabs go inside, the Yard tab looks at the yard.
+- **The yard starts neglected:** tall weeds along the fence, dandelions and thistles, a mud patch, an old tyre, split rubbish bags, a broken crate, a rusty bucket, a weathered fence with missing and hanging rails, and a crooked "DAYCARE · SOON" sign. **Tidy up the yard** (€5 for bags and grass seed, uses a part of the day like a job) takes it through four steps: weeds and tyre gone → junk gone and seed sown → fence fixed, mud filling in → painted fence and a thick lawn. Each step earns €1 more per daycare dog at pickup. Grass everywhere is patchy and textured, with instanced tufts that get thicker and greener as the yard improves.
+- **Where the park grows:** the yard sits between the shop and two overgrown empty lots behind a rusty fence with a "FOR SALE · PARK LOT" sign. Each Fence Extension clears the next lot and the fence moves out to include it. A neighbouring block stands after the second lot, so the maximum size is visible from the start. Bigger expansions (a real public park) belong to the campaign finale (§13).
+- **Yard:** 10 m × 7 m, extendable twice by 4 m (Fence Extension, €40, reputation 3; each adds room for one more daycare dog). Buy a Water Bowl (€10) or a Play Tunnel (€25, reputation 1); place, move (click it), rotate (R) and put away (Delete) with the mouse; placement checks bounds and overlaps. Dogs in the yard walk around, drink at bowls, run through tunnels and sit; your dog sleeps at the doghouse in the evening.
+- **Trust:** "Give a treat" uses one Training Treats from shop stock (it leaves the shelf like a sale) and raises that dog's trust once per day.
+
+**Design (full game):**
 
 - The yard next to the shop becomes a daycare. Owners drop off in the morning and collect in the late afternoon or evening. You pay on collection. At first you handle intake yourself; later the staff member with intake duty helps.
 - Your mixed breed goes home with you and settles in its doghouse at dusk. Visiting dogs always go back to their owners.
@@ -371,16 +405,16 @@ Principles:
 
 ## 15. Roadmap (implementation passes)
 
-1. **Shop return flow:** one customer, one stock item, one paid walk. Connect treats to supplier access and cash to inventory.
-2. **Park:** adjacent yard, one daycare visitor, freely placed starter equipment, the evening doghouse moment.
-3. **Day progression,** staff hiring, the first referral to Old Town.
+1. ~~**Shop return flow**~~ and 2. ~~**Park**~~: shipped (job board, counter, supplier, flyers, yard, daycare, day phases).
+3. **Staff hiring** (two applicants, shift pay, sales summary), more daycare clients and dog models, and the first referral to Old Town.
 4. **Campaign maps,** more owners and dogs, the remaining mission types, breed collections, secret shortcuts.
 5. **Late story** and the official park opening.
 
 Each pass should leave a playable build and extend the same loop from run to progression.
 
 ### Known gaps and next tuning targets in the demo
-- Missions are hard-coded rather than data-driven (§9.1).
+- Missions are partly data-driven: jobs are data (`Job`), but the first walk and the trial still have dedicated code paths (§9.1).
+- Only two dog models exist, so daycare has one client (Milo). More clients need more dog models.
 - There is one walker model (a man); the woman model and the character choice are planned.
 - Dog and walker animation is procedural. Hand-authored clips would improve the stumble and landing comedy.
 - Feel has only been tuned with a scripted bot and software-rendered browser checks. Hands-on playtesting should tune notice distances, persistence and the grip window.

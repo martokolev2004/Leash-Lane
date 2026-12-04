@@ -128,6 +128,8 @@ export interface SegmentVariant {
   rand: () => number;
   /** Moving cars and pedestrians (tests can turn them off). */
   life: boolean;
+  /** Text on the finish banner (job destination). */
+  finishText?: string;
 }
 
 export interface SegmentTemplate {

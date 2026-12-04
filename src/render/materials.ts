@@ -221,3 +221,133 @@ export function cobbleMaterial(): THREE.MeshStandardMaterial {
   cache.set(key, m);
   return m;
 }
+
+const grassCache = new Map<string, THREE.MeshStandardMaterial>();
+
+/**
+ * Patchy, uneven grass. `wear` 0 = thick even lawn, 1 = worn with bare
+ * earth showing through. Tiles every `tile` metres when used with
+ * route/plane UVs in metres.
+ */
+export function grassMaterial(wear = 0.25, seed = 1): THREE.MeshStandardMaterial {
+  const key = `${wear.toFixed(2)}|${seed}`;
+  let m = grassCache.get(key);
+  if (m) return m;
+  const N = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d')!;
+  let s = seed * 9301 + 49297;
+  const rnd = () => {
+    s = (s * 9301 + 49297) % 233280;
+    return s / 233280;
+  };
+  // Base: mottled greens.
+  g.fillStyle = '#5f8a3e';
+  g.fillRect(0, 0, N, N);
+  for (let i = 0; i < 260; i++) {
+    const r = 6 + rnd() * 26;
+    const shade = rnd();
+    g.fillStyle = shade < 0.4 ? 'rgba(74,112,46,0.35)' : shade < 0.75 ? 'rgba(120,150,70,0.3)' : 'rgba(150,160,80,0.25)';
+    g.beginPath();
+    g.arc(rnd() * N, rnd() * N, r, 0, Math.PI * 2);
+    g.fill();
+  }
+  // Bare earth patches, more of them when worn.
+  const patches = Math.round(wear * 14);
+  for (let i = 0; i < patches; i++) {
+    const x = rnd() * N;
+    const y = rnd() * N;
+    const r = 10 + rnd() * 26 * (0.5 + wear);
+    const grad = g.createRadialGradient(x, y, r * 0.2, x, y, r);
+    grad.addColorStop(0, 'rgba(118,92,62,0.95)');
+    grad.addColorStop(0.7, 'rgba(110,90,60,0.6)');
+    grad.addColorStop(1, 'rgba(110,90,60,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  }
+  // Blades: short strokes of light and dark green.
+  for (let i = 0; i < 5200; i++) {
+    const x = rnd() * N;
+    const y = rnd() * N;
+    const l = 2 + rnd() * 5;
+    const t = rnd();
+    g.strokeStyle = t < 0.5 ? 'rgba(55,90,35,0.55)' : t < 0.85 ? 'rgba(130,170,80,0.5)' : 'rgba(190,190,110,0.4)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + (rnd() - 0.5) * 2, y - l);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
+  grassCache.set(key, m);
+  return m;
+}
+
+let tuftGeo: THREE.BufferGeometry | null = null;
+
+/** A tuft of grass: a few thin bent blades, about 25 cm tall at scale 1. */
+export function grassTuftGeometry(): THREE.BufferGeometry {
+  if (tuftGeo) return tuftGeo;
+  const pos: number[] = [];
+  const blades = 7;
+  for (let i = 0; i < blades; i++) {
+    const a = (i / blades) * Math.PI * 2 + i * 0.7;
+    const r = 0.03 + (i % 3) * 0.02;
+    const bx = Math.cos(a) * r;
+    const bz = Math.sin(a) * r;
+    const lean = 0.06 + (i % 2) * 0.05;
+    const tx = bx + Math.cos(a) * lean;
+    const tz = bz + Math.sin(a) * lean;
+    const h = 0.18 + ((i * 37) % 10) * 0.012;
+    const w = 0.018;
+    const px = -Math.sin(a) * w;
+    const pz = Math.cos(a) * w;
+    // Two triangles per blade (double-sided material).
+    pos.push(bx - px, 0, bz - pz, bx + px, 0, bz + pz, tx, h, tz);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  tuftGeo = g;
+  return g;
+}
+
+let tuftMat: THREE.MeshStandardMaterial | null = null;
+export function grassTuftMaterial(): THREE.MeshStandardMaterial {
+  if (!tuftMat) tuftMat = new THREE.MeshStandardMaterial({ color: 0xffffff, side: THREE.DoubleSide, roughness: 0.9 });
+  return tuftMat;
+}
+
+/**
+ * Scatter grass tufts over a rectangle (x0..x1, z0..z1) as one instanced mesh.
+ * `green` 0..1 shifts colour from dry yellow-green to fresh green.
+ */
+export function scatterTufts(count: number, x0: number, x1: number, z0: number, z1: number, green: number, rand: () => number, y = 0): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(grassTuftGeometry(), grassTuftMaterial(), Math.max(1, count));
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const col = new THREE.Color();
+  const dry = new THREE.Color(0x9a9a4a);
+  const fresh = new THREE.Color(0x4f8a32);
+  for (let i = 0; i < count; i++) {
+    const sc = 0.7 + rand() * 0.9;
+    e.set((rand() - 0.5) * 0.2, rand() * Math.PI * 2, (rand() - 0.5) * 0.2);
+    q.setFromEuler(e);
+    m.compose(new THREE.Vector3(x0 + rand() * (x1 - x0), y, z0 + rand() * (z1 - z0)), q, new THREE.Vector3(sc, sc * (0.8 + rand() * 0.6), sc));
+    mesh.setMatrixAt(i, m);
+    col.copy(dry).lerp(fresh, Math.min(1, Math.max(0, green + (rand() - 0.5) * 0.35)));
+    mesh.setColorAt(i, col);
+  }
+  mesh.count = count;
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  return mesh;
+}

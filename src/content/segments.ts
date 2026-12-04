@@ -339,9 +339,24 @@ const marketFinish: SegmentTemplate = {
   build(v) {
     const d = empty(this.id, this.name, 64, v, 0, 0.6);
     d.finish = 30;
-    d.props.push({ type: 'finishArch', s: 30, text: 'MARKET SQUARE' }, { type: 'marketStalls', s0: 36, s1: 64 });
+    d.props.push({ type: 'finishArch', s: 30, text: v.finishText ?? 'MARKET SQUARE' }, { type: 'marketStalls', s0: 36, s1: 64 });
     d.treats.push(...treatLine(8, 26, SW, SW, 5), ...treatLine(8, 26, -SW, -SW, 5));
     d.obstacles.push({ kind: 'planter', s: 18, x: 4.0 }, { kind: 'planter', s: 18, x: -4.0 });
+    return d;
+  },
+};
+
+/** End of a delivery or walk at an address or the park gate: a banner over the sidewalk. */
+const doorstep: SegmentTemplate = {
+  id: 'doorstep',
+  name: 'Destination',
+  build(v) {
+    const d = empty(this.id, this.name, 60, v, 0.4, 0.4);
+    d.finish = 30;
+    d.props.push({ type: 'finishArch', s: 30, text: v.finishText ?? 'HOME' });
+    d.treats.push(...treatLine(8, 26, SW, SW, 5));
+    parkingStrip(d, 1, 0, 60, v.rand, [[26, 34]]);
+    parkingStrip(d, -1, 0, 60, v.rand, [[26, 34]]);
     return d;
   },
 };
@@ -364,7 +379,7 @@ const marketPass: SegmentTemplate = {
 };
 
 export const SEGMENTS: Record<string, SegmentTemplate> = Object.fromEntries(
-  [apartmentStreet, crates, scaffold, greenGate, bakeryCorner, cafeTurn, parkEdge, quietStraight, marketFinish, marketPass].map((t) => [t.id, t]),
+  [apartmentStreet, crates, scaffold, greenGate, bakeryCorner, cafeTurn, parkEdge, quietStraight, marketFinish, doorstep, marketPass].map((t) => [t.id, t]),
 );
 
 export function buildSegment(id: string, v: SegmentVariant): SegmentData {

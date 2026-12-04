@@ -45,14 +45,17 @@ Menus work with Tab / arrow keys and Enter.
 
 ## Demo progression
 
-1. **Play** on a fresh profile drops you straight into **First Walk**, already moving along the sidewalk with your dog. Three short prompts teach steering, jumping and ducking. The dog pulls toward a fire hydrant, then toward a green courtyard gate (duck under the gate bar for the treats). The walk ends at the Market Square arch. Cars come toward you in the road: you can cross, but a car (or a parked one) ends the run. Bumping into a pedestrian only makes you wobble.
-2. After the first walk (any outcome) the **Trial Walk: Milo the Beagle** opens in the Neighborhood hub. Nadia briefs you in two lines. Milo smells the bakery across the street about 7 seconds before your own dog would notice it, waits for a gap in the traffic and pulls you over the road.
-3. Reach Market Square with Milo and he becomes selectable in **Free Run**. Fail and the trial stays open, Milo stays locked.
-4. **Free Run** is an endless, seeded neighborhood with rotating shortcuts. Best distance is stored per dog.
-
-**Trying both dogs:** play First Walk once, start the trial from the hub, finish it, then pick either dog in the Free Run card.
-
-Retrying First Walk rotates through three validated layouts (`intro-A/B/C`). Tick **Show control prompts** in the hub to replay the tutorial.
+1. **Play** on a fresh profile drops you straight into **First Walk**, already moving along the sidewalk with your dog. Three short prompts teach steering, jumping and ducking. Cars come toward you in the road: you can cross, but a car (or a parked one) ends the run. Bumping into a pedestrian only makes you wobble. The pickups on the route are the shop's flyers.
+2. After the walk you arrive at your late aunt's **pet shop** with the daycare yard next to it. This is home base between runs:
+   - **Job board:** every run has a reason — a delivery to an address, a supply run to Market Square, a paid walk to the park, or Nadia's trial walk with Milo. Up to two jobs fit in a day.
+   - **Counter:** a customer describes what they need; hand over the right item from stock.
+   - **Supplier:** order stock with cash, then pick it up with a supply run.
+   - **Yard:** it starts overgrown and full of junk. **Tidy up the yard** (€5, takes part of the day) step by step; a tidier yard earns more from daycare. Buy a water bowl, a play tunnel or a fence extension; place, move (click), rotate (R) and put away (Delete) with the mouse.
+   - **Views:** Outside / Inside the shop / Yard buttons at the top, or click the shop or the yard. Esc steps back out. The empty lots to the right of the yard are where the park grows.
+   - **Next part of the day:** morning → daytime → late afternoon (owners collect their dogs and pay) → evening (your dog goes to its doghouse) → next morning.
+   - **Evening walk:** a Free Run with any unlocked dog.
+3. Finish **Milo's trial** from the job board and he comes to daycare every morning; you can also take him on paid walks and evening walks. He smells the bakery across the street about 7 seconds before your own dog would notice it, waits for a gap in the traffic and pulls you over the road.
+4. Flyers bring more customers the next day; reputation unlocks more stock and yard items.
 
 ## Where to tune things
 
@@ -61,7 +64,9 @@ Retrying First Walk rotates through three validated layouts (`intro-A/B/C`). Tic
 | Leash slack/limits, grip window, pull strength, walker steering, jump, duck, stumble, camera | `src/config/tuning.ts` |
 | Dog pace, turn speed, pull, persistence, notice distances, interests | `src/content/dogs.ts` |
 | Obstacle sizes and severities (collision and models share these) | `src/content/obstacles.ts` |
-| Route segments (walls, obstacles, treats, dog interests, prompts) | `src/content/segments.ts` |
+| Route segments (walls, obstacles, flyers, dog interests, prompts) | `src/content/segments.ts` |
+| Shop items, prices, yard items, jobs, customers, daycare clients | `src/content/business.ts` |
+| Day, jobs, stock, counter, yard rules | `src/core/business.ts` |
 | Layouts, Free Run pool and rotation | `src/content/layouts.ts` |
 | All English text | `src/content/strings.ts` |
 

@@ -4,7 +4,7 @@ import { makeRng } from '../core/rng';
 import type { PlacedSegment, Route, RouteObstacle } from '../core/route';
 import type { PropDef } from '../core/types';
 import { Batch, baseBox, boxAlong, placeAt, routeMatrix, surfaceStrip } from './geom';
-import { asphaltMaterial, cobbleMaterial, facadeMaterial, mat, PALETTE, pavingMaterial, signMaterial } from './materials';
+import { asphaltMaterial, cobbleMaterial, facadeMaterial, grassMaterial, grassTuftGeometry, grassTuftMaterial, mat, PALETTE, pavingMaterial, signMaterial } from './materials';
 import { buildObstacle } from './obstacleModels';
 
 const ST = TUNING.street;
@@ -35,26 +35,40 @@ const SHOP_SIGNS: [string, string][] = [
 const FACADE_COLORS = ['#e8d9b8', '#d9c09a', '#c9d3b8', '#e3c4b0', '#d7d0c4', '#e6dcc2', '#bfc9c9', '#dcb99a'];
 
 let boneGeo: THREE.BufferGeometry | null = null;
+let flyerMat: THREE.MeshStandardMaterial | null = null;
+
+/** A folded shop flyer: the pickup you post around the neighborhood. */
 function treatGeometry(): THREE.BufferGeometry {
   if (boneGeo) return boneGeo;
-  const parts: THREE.BufferGeometry[] = [];
-  const shaft = new THREE.CylinderGeometry(0.045, 0.045, 0.26, 6);
-  shaft.rotateZ(Math.PI / 2);
-  parts.push(shaft);
-  for (const sx of [-1, 1])
-    for (const sy of [-1, 1]) {
-      const k = new THREE.SphereGeometry(0.06, 6, 4);
-      k.translate(sx * 0.14, sy * 0.045, 0);
-      parts.push(k);
-    }
-  const b = new Batch();
-  const tmp = new THREE.Group();
-  const m = new THREE.MeshBasicMaterial();
-  for (const p of parts) b.add(p, m);
-  b.build(tmp, false);
-  boneGeo = (tmp.children[0] as THREE.Mesh).geometry;
-  boneGeo.scale(1.5, 1.5, 1.5);
+  const g = new THREE.PlaneGeometry(0.34, 0.46);
+  boneGeo = g;
   return boneGeo;
+}
+
+function flyerMaterial(): THREE.MeshStandardMaterial {
+  if (flyerMat) return flyerMat;
+  const c = document.createElement('canvas');
+  c.width = 68;
+  c.height = 92;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff4c4';
+  g.fillRect(0, 0, 68, 92);
+  g.fillStyle = '#2f9a4a';
+  g.fillRect(0, 0, 68, 22);
+  g.fillStyle = '#fdf8ec';
+  g.font = 'bold 12px sans-serif';
+  g.textAlign = 'center';
+  g.fillText('PET SHOP', 34, 15);
+  g.fillStyle = '#c0702f';
+  g.beginPath();
+  g.arc(34, 50, 13, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#4a4d52';
+  for (let y = 70; y < 88; y += 5) g.fillRect(10, y, 48, 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  flyerMat = new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, emissive: 0x3a3010, roughness: 0.7 });
+  return flyerMat;
 }
 
 interface Animated {
@@ -103,7 +117,7 @@ export class SegmentView {
     }
 
     const tGeo = treatGeometry();
-    const tMat = mat(PALETTE.treat, { emissive: 0x5a3a10, rough: 0.5, key: 'treat' });
+    const tMat = flyerMaterial();
     for (const t of seg.treats) {
       const m = new THREE.Mesh(tGeo, tMat);
       const ty = t.y + groundY(t.x);
@@ -147,7 +161,7 @@ export class SegmentView {
       own(boxAlong(r, s0, s1, k0, k0 + 0.18, 0, KERB + 0.01, 1), curbMat);
       own(surfaceStrip(r, s0, s1, side > 0 ? CURB : -FRONT - 0.3, side > 0 ? FRONT + 0.3 : -CURB, KERB, 2), paving);
       // Ground behind the building line (courtyards and parks draw over this).
-      own(surfaceStrip(r, s0, s1, side > 0 ? FRONT + 0.3 : -FRONT - 30, side > 0 ? FRONT + 30 : -FRONT - 0.3, KERB - 0.01, 3), mat(PALETTE.verge));
+      own(surfaceStrip(r, s0, s1, side > 0 ? FRONT + 0.3 : -FRONT - 30, side > 0 ? FRONT + 30 : -FRONT - 0.3, KERB - 0.01, 3), grassMaterial(0.3, 2));
     }
   }
 
@@ -234,12 +248,29 @@ export class SegmentView {
   }
 
   private buildStreetFurniture(b: Batch, s0: number, s1: number, rand: () => number): void {
-    // Park trees stand behind the walkable park path.
+    // Park trees stand behind the walkable park path, in long uneven grass.
     const trunk = mat(PALETTE.trunk);
     const leaves = mat(PALETTE.foliage);
     for (const p of this.seg.props) {
       if (p.type !== 'trees') continue;
       const sx = p.side === 'left' ? -1 : 1;
+      const n = Math.round((Math.min(s1, p.s1) - Math.max(s0, p.s0)) * 6);
+      if (n > 0) {
+        const tufts = new THREE.InstancedMesh(grassTuftGeometry(), grassTuftMaterial(), n);
+        const m4 = new THREE.Matrix4();
+        const col = new THREE.Color();
+        for (let i = 0; i < n; i++) {
+          const ts = Math.max(s0, p.s0) + rand() * (Math.min(s1, p.s1) - Math.max(s0, p.s0));
+          const tx = sx * (9.1 + rand() * 12);
+          const w = this.route.toWorld(ts, tx, KERB);
+          const sc = 0.8 + rand() * 1.4;
+          m4.compose(new THREE.Vector3(w.x, KERB, w.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rand() * 6, 0)), new THREE.Vector3(sc, sc * (0.8 + rand() * 0.8), sc));
+          tufts.setMatrixAt(i, m4);
+          tufts.setColorAt(i, col.setHex(rand() < 0.6 ? 0x5a8a36 : 0x8a9a4a));
+        }
+        tufts.receiveShadow = true;
+        this.group.add(tufts);
+      }
       for (let s = Math.max(s0, p.s0) + rand() * 3; s < Math.min(s1, p.s1); s += 5 + rand() * 3) {
         for (const x of [13 + rand() * 1.5, 16 + rand() * 4]) {
           const h = 2.6 + rand() * 1.4;
@@ -424,7 +455,7 @@ export class SegmentView {
         break;
       }
       case 'lane': {
-        const surf = p.surface === 'cobble' ? cobbleMaterial() : mat(p.surface === 'path' ? PALETTE.path : PALETTE.verge);
+        const surf = p.surface === 'cobble' ? cobbleMaterial() : p.surface === 'grass' ? grassMaterial(0.2, 3) : mat(PALETTE.path);
         const g = surfaceStrip(r, p.s0, p.s1, p.x0, p.x1, KERB + 0.01, 2);
         b.add(g, surf);
         g.dispose();

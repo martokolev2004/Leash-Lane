@@ -1,5 +1,6 @@
 import { makeRng } from '../core/rng';
 import type { SegmentData } from '../core/types';
+import type { Job } from './business';
 import { buildSegment } from './segments';
 
 /** One entry in a fixed layout. */
@@ -133,5 +134,40 @@ export function freeRunSource(seed: number, life = true): SegmentSource {
       rand,
       life,
     });
+  };
+}
+
+/**
+ * A job's route: from the shop's street to the job's destination.
+ * Deliveries and supply runs pass a few random stretches; paid walks go
+ * past the park. The destination banner shows where you are going.
+ */
+export function jobLayoutSource(job: Job, seed: number, life = true): { source: SegmentSource; id: string } {
+  if (job.kind === 'trial') return { source: fixedLayoutSource(TRIAL_LAYOUT, seed, false, life), id: TRIAL_LAYOUT.id };
+  const rand = makeRng(seed);
+  const middle = ['green_gate', 'bakery_corner', 'crates', 'scaffold', 'cafe_turn', 'quiet_straight', 'park_edge'];
+  const steps: LayoutStep[] = [{ segment: 'apartment_street' }];
+  const count = 3;
+  let last = '';
+  if (job.kind === 'paidWalk') {
+    steps.push({ segment: 'park_edge' });
+    last = 'park_edge';
+  }
+  while (steps.length < count + 1) {
+    const pickFrom = middle.filter((m) => m !== last);
+    const seg = pickFrom[Math.floor(rand() * pickFrom.length)];
+    steps.push({ segment: seg, mirror: rand() < 0.4 });
+    last = seg;
+  }
+  steps.push({ segment: job.kind === 'supply' ? 'market_finish' : 'doorstep' });
+  const layout: FixedLayout = { id: `job-${job.kind}-${seed}`, steps };
+  const inner = fixedLayoutSource(layout, seed, false, life);
+  return {
+    id: layout.id,
+    source: (index) => {
+      const d = inner(index);
+      if (d && d.finish !== undefined) d.props = d.props.map((p) => (p.type === 'finishArch' ? { ...p, text: job.destination } : p));
+      return d;
+    },
   };
 }

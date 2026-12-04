@@ -1,4 +1,5 @@
-import { DOGS, type DogId } from '../content/dogs';
+import type { Job } from '../content/business';
+import type { DogId } from '../content/dogs';
 import { STRINGS as S } from '../content/strings';
 import type { RunResult } from '../core/progression';
 import type { SaveData } from '../core/save';
@@ -8,8 +9,7 @@ import { h, keycap } from './dom';
 export interface UiActions {
   play(): void;
   startIntro(tutorial: boolean): void;
-  openBriefing(): void;
-  startTrial(): void;
+  startJob(job: Job): void;
   startFree(dog: DogId): void;
   retry(): void;
   resultsFreeRun(): void;
@@ -36,8 +36,6 @@ export class Ui {
   readonly debugEl: HTMLElement;
   private promptTimer = 0;
   private toastTimer = 0;
-  private selectedDog: DogId = 'mixed';
-  private tutorialChoice: boolean | null = null;
 
   constructor(
     root: HTMLElement,
@@ -158,112 +156,27 @@ export class Ui {
     this.mount(panel, 'title');
   }
 
-  hub(save: SaveData): void {
-    const tutorial = this.tutorialChoice ?? !save.tutorialSeen;
-    const first = save.missions.first_walk;
-    const trial = save.missions.beagle_trial;
-    if (!save.unlockedDogs.includes(this.selectedDog)) this.selectedDog = 'mixed';
-
-    const tutorialBox = h('input', {
-      type: 'checkbox',
-      id: 'tutorial-toggle',
-      checked: tutorial,
-      onChange: (e: Event) => (this.tutorialChoice = (e.target as HTMLInputElement).checked),
-    });
-
-    const introCard = h(
-      'section',
-      { class: 'card' },
-      h('h3', {}, S.hub.firstWalk.title),
-      h('p', {}, S.hub.firstWalk.body),
-      h('p', { class: 'meta' }, first.completed ? `${S.hub.firstWalk.completed} · ${S.hub.firstWalk.best(first.bestTreats)}` : first.attempts ? S.hub.firstWalk.best(first.bestTreats) : ''),
-      h('label', { class: 'check' }, tutorialBox, ' ', S.hub.firstWalk.tutorialToggle),
-      this.button(S.start, () => this.actions.startIntro(tutorialBox.checked), { id: 'btn-intro' }),
-    );
-
-    const trialCard = h(
-      'section',
-      { class: `card${save.introPlayed ? '' : ' locked'}` },
-      h('h3', {}, S.hub.trial.title),
-      h('p', {}, save.introPlayed ? S.hub.trial.body : S.hub.trial.lockedBody),
-      h('p', { class: 'meta' }, trial.completed ? `✓ ${S.hub.trial.done}` : ''),
-      this.button(save.introPlayed ? S.start : S.locked, () => this.actions.openBriefing(), {
-        disabled: !save.introPlayed,
-        primary: save.introPlayed && !trial.completed,
-        autofocus: save.introPlayed && !trial.completed,
-        id: 'btn-trial',
-      }),
-    );
-
-    const dogButtons = (['mixed', 'beagle'] as DogId[]).map((id) => {
-      const unlocked = save.unlockedDogs.includes(id);
-      const best = save.freeRunBests[`neighborhood:${id}`]?.distance ?? 0;
-      const btn = h(
-        'button',
-        {
-          type: 'button',
-          class: `dog-choice${this.selectedDog === id ? ' selected' : ''}`,
-          'aria-pressed': String(this.selectedDog === id),
-          disabled: !unlocked,
-          id: `dog-${id}`,
-          onClick: () => {
-            this.selectedDog = id;
-            this.hub(save);
-            document.getElementById(`dog-${id}`)?.focus();
-          },
-        },
-        h('span', { class: `dog-icon ${id}`, 'aria-hidden': 'true' }),
-        h('strong', {}, S.dogNames[id]),
-        h('span', { class: 'dog-breed' }, DOGS[id].breed),
-        h('span', { class: 'dog-habit' }, unlocked ? DOGS[id].habit : S.hub.free.lockedDog),
-        h('span', { class: 'meta' }, unlocked ? S.hub.free.best(best) : S.locked),
-      );
-      return btn;
-    });
-
-    const freeCard = h(
-      'section',
-      { class: 'card wide' },
-      h('h3', {}, S.hub.free.title),
-      h('p', {}, S.hub.free.body),
-      h('div', { class: 'dog-row', role: 'group', 'aria-label': S.hub.free.chooseDog }, ...dogButtons),
-      this.button(`${S.freeRun}: ${S.dogNames[this.selectedDog]}`, () => this.actions.startFree(this.selectedDog), {
-        primary: trial.completed,
-        autofocus: trial.completed,
-        id: 'btn-free',
-      }),
-    );
-
-    const panel = h(
-      'div',
-      { class: 'panel hub-panel' },
-      h('header', { class: 'hub-head' }, h('h2', {}, S.hub.heading), h('p', {}, S.hub.subheading), h('p', { class: 'treat-total' }, h('span', { class: 'bone' }), ' ', S.hub.treatsTotal(save.totalTreats))),
-      h('div', { class: 'cards' }, introCard, trialCard, freeCard),
-      h(
-        'div',
-        { class: 'menu row' },
-        this.button(S.controls, () => this.actions.showControls(() => this.hub(save))),
-        this.button(S.settings, () => this.actions.showSettings(() => this.hub(save))),
-        this.button(S.back, () => this.actions.toTitle()),
-      ),
-    );
-    this.mount(panel, 'hub');
-  }
-
-  briefing(): void {
-    const B = S.briefing;
+  /** A client's one-line request before a job run. */
+  briefing(job: Job): void {
+    const lines = job.kind === 'trial' ? [...S.briefing.lines] : [job.line];
+    const icon = job.dog === 'beagle' ? 'beagle' : 'mixed';
     const panel = h(
       'div',
       { class: 'panel briefing-panel' },
       h(
         'div',
         { class: 'owner' },
-        h('div', { class: 'portrait', 'aria-hidden': 'true' }, h('span', { class: 'dog-icon beagle' })),
-        h('div', {}, h('h2', {}, B.ownerName), h('p', { class: 'meta' }, B.ownerRole)),
+        h('div', { class: 'portrait', 'aria-hidden': 'true' }, h('span', { class: `dog-icon ${icon}` })),
+        h('div', {}, h('h2', {}, job.client), h('p', { class: 'meta' }, job.title)),
       ),
-      ...B.lines.map((l) => h('blockquote', {}, `“${l}”`)),
-      h('p', { class: 'goal' }, B.goal),
-      h('div', { class: 'menu row' }, this.button(S.startWalk, () => this.actions.startTrial(), { primary: true, autofocus: true, id: 'btn-start-trial' }), this.button(S.back, () => this.actions.toHub())),
+      ...lines.map((l) => h('blockquote', {}, `“${l}”`)),
+      h('p', { class: 'goal' }, S.home.jobs.goal(job.destination)),
+      h(
+        'div',
+        { class: 'menu row' },
+        this.button(S.startWalk, () => this.actions.startJob(job), { primary: true, autofocus: true, id: 'btn-start-job' }),
+        this.button(S.home.jobs.briefingBack, () => this.actions.toHub()),
+      ),
     );
     this.mount(panel, 'briefing');
   }
@@ -320,7 +233,6 @@ export class Ui {
         this.button(S.settingsScreen.reset, () => {
           if (window.confirm(S.settingsScreen.resetConfirm)) {
             this.actions.resetProgress();
-            this.tutorialChoice = null;
             this.toast(S.settingsScreen.resetDone, 3);
           }
         }),
@@ -358,13 +270,16 @@ export class Ui {
       notes.push(h('p', { class: 'note story' }, R.introStory));
       notes.push(h('p', { class: 'note unlock', id: 'res-unlock' }, R.introUnlock));
     }
+    if (r.info.job && r.info.mode === 'job') notes.push(h('p', { class: `note ${r.jobSuccess ? 'good' : 'bad'}`, id: 'res-job' }, r.jobSuccess ? `${R.jobDone}: ${r.info.job.title}` : `${R.jobFailed}: ${r.info.job.title}`));
+    for (const m of r.shopMessages) if (!(r.info.mode === 'trial' && m.startsWith('Nadia'))) notes.push(h('p', { class: 'note' }, m));
     if (saveFailed) notes.push(h('p', { class: 'note bad' }, R.saveError));
 
-    const buttons = [
-      this.button(S.retry, () => this.actions.retry(), { primary: true, autofocus: true, id: 'btn-retry', disabled: true }),
-      this.button(S.freeRun, () => this.actions.resultsFreeRun(), { id: 'btn-results-free', disabled: true }),
-      this.button(S.back, () => this.actions.toHub(), { id: 'btn-results-back', disabled: true }),
-    ];
+    // Job runs used up their time slot: the way on is back to the shop.
+    const canRetry = r.info.mode === 'free' || r.info.mode === 'intro';
+    const back = this.button(R.backToShop, () => this.actions.toHub(), { id: 'btn-results-back', disabled: true, primary: !canRetry });
+    const buttons = canRetry
+      ? [this.button(S.retry, () => this.actions.retry(), { primary: true, autofocus: true, id: 'btn-retry', disabled: true }), back]
+      : [back];
     const panel = h(
       'div',
       { class: `panel results-panel ${r.outcome.reason === 'finish' ? 'success' : ''}` },
@@ -373,7 +288,7 @@ export class Ui {
       stats,
       ...notes,
       h('div', { class: 'menu row' }, ...buttons),
-      h('p', { class: 'meta hint' }, R.retryHint),
+      h('p', { class: 'meta hint' }, canRetry ? R.retryHint : R.continueHint),
     );
     this.mount(panel, 'results');
     // Guard against a held Space/Enter from gameplay activating a button.
@@ -388,7 +303,7 @@ export class Ui {
   }
 
   get resultsReady(): boolean {
-    const b = document.getElementById('btn-retry') as HTMLButtonElement | null;
+    const b = (document.getElementById('btn-retry') ?? document.getElementById('btn-results-back')) as HTMLButtonElement | null;
     return !!b && !b.disabled;
   }
 }

@@ -1,4 +1,6 @@
+import type { Job } from '../content/business';
 import type { DogId } from '../content/dogs';
+import { addFlyers, afterIntro, finishJob, newBusiness } from './business';
 import type { MissionId, SaveStore } from './save';
 import type { EndReason, RunMode } from './sim';
 
@@ -10,6 +12,8 @@ export interface RunInfo {
   map: 'neighborhood';
   layoutId: string;
   seed: number;
+  /** The job from the shop's board this run is doing, if any. */
+  job?: Job;
 }
 
 export interface RunOutcome {
@@ -36,6 +40,9 @@ export interface RunResult {
   saved: boolean;
   /** False if this run had already been committed (no rewards granted again). */
   committed: boolean;
+  /** Job outcome and shop news, in English. */
+  jobSuccess: boolean | null;
+  shopMessages: string[];
 }
 
 export function missionFor(mode: RunMode): MissionId | null {
@@ -70,6 +77,8 @@ export function commitRun(store: SaveStore, info: RunInfo, outcome: RunOutcome):
     firstIntro: false,
     saved: !store.writeFailed,
     committed: false,
+    jobSuccess: info.job ? outcome.reason === 'finish' : null,
+    shopMessages: [],
   };
   if (already) return result;
 
@@ -99,6 +108,14 @@ export function commitRun(store: SaveStore, info: RunInfo, outcome: RunOutcome):
       result.unlockedTrial = true;
     }
     d.tutorialSeen = true;
+  }
+
+  // The shop: jobs pay out, flyers bring customers. The shop opens after the first walk.
+  if (!d.business && info.mode === 'intro') d.business = newBusiness((info.seed * 2654435761 + info.runId) >>> 0);
+  if (d.business) {
+    if (info.job) result.shopMessages = finishJob(d.business, info.job.id, { success: outcome.reason === 'finish', flyers: outcome.treats });
+    else if (info.mode === 'intro') afterIntro(d.business, outcome.treats);
+    else addFlyers(d.business, outcome.treats);
   }
 
   // Mission rewards only when the stated objective is satisfied.

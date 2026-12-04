@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/config/tuning';
 import { DOGS, type DogId } from '../src/content/dogs';
-import { fixedLayoutSource, freeRunSource, INTRO_LAYOUTS, TRIAL_LAYOUT, type FixedLayout } from '../src/content/layouts';
+import { fixedLayoutSource, freeRunSource, INTRO_LAYOUTS, jobLayoutSource, TRIAL_LAYOUT, type FixedLayout } from '../src/content/layouts';
+import { newBusiness } from '../src/core/business';
 import { OBSTACLES } from '../src/content/obstacles';
 import { Route } from '../src/core/route';
 import { RunSim } from '../src/core/sim';
@@ -89,5 +90,26 @@ describe('every advertised branch is reachable', () => {
         expect(sim.hits, `seed ${seed}`).toBeLessThanOrEqual(1);
       }
     }
+  });
+
+  it('job routes reach their destination', () => {
+    const b = newBusiness(3);
+    b.trialDone = true;
+    const jobs = [
+      { ...b.jobs[0], kind: 'paidWalk' as const, dog: 'beagle' as const, destination: 'CITY PARK' },
+      { ...b.jobs[0], kind: 'delivery' as const, dog: 'mixed' as const, destination: 'ROSE ST. 3' },
+      { ...b.jobs[0], kind: 'supply' as const, dog: 'mixed' as const, destination: 'MARKET SQUARE' },
+    ];
+    for (const job of jobs)
+      for (const seed of [1, 2, 3, 4])
+        for (const policy of ['stay', 'dog'] as BranchPolicy[]) {
+          const { source } = jobLayoutSource(job, seed, true);
+          const route = new Route(source);
+          const sim = new RunSim({ route, dog: DOGS[job.dog], mode: 'job', tutorial: false, seed });
+          runBot(sim, new Bot(policy));
+          expect(sim.ended?.reason, `${job.kind} seed ${seed} ${policy}: ${sim.ended?.label} at ${sim.distance.toFixed(0)}`).toBe('finish');
+          const finishProps = route.segments.flatMap((g) => g.props).filter((p) => p.type === 'finishArch');
+          expect(finishProps.map((p) => (p as { text: string }).text)).toEqual([job.destination]);
+        }
   });
 });

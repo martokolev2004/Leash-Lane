@@ -600,3 +600,235 @@ blockquote {
     transition: none;
   }
 }
+
+/* ------------------------------------------------------------ Home (shop and yard) */
+
+.home {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.home[hidden] {
+  display: none;
+}
+.home > * {
+  pointer-events: auto;
+}
+.home-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 16px;
+  background: rgba(251, 247, 238, 0.94);
+  border-bottom: 2px solid #e4dccb;
+  font-size: 17px;
+}
+.home-day {
+  font-size: 19px;
+}
+.home-stat {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.home-next {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.home-next .meta {
+  max-width: 260px;
+}
+.home-side {
+  position: absolute;
+  top: 64px;
+  left: 14px;
+  bottom: 14px;
+  width: min(410px, 42vw);
+  display: flex;
+  flex-direction: column;
+  background: rgba(251, 247, 238, 0.95);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+.home-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px;
+  background: var(--paper-2);
+}
+.tab {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  color: var(--ink);
+}
+.tab.active {
+  background: #fff;
+  border-color: #cfc6b3;
+}
+.tab.alert {
+  color: var(--brick);
+}
+.tab:focus-visible {
+  outline: 3px solid var(--focus);
+}
+.home-panel {
+  padding: 12px 16px 16px;
+  overflow: auto;
+  flex: 1;
+}
+.home-panel h3 {
+  margin: 4px 0 8px;
+  font-size: 22px;
+}
+.home-panel h4 {
+  margin: 14px 0 6px;
+}
+.job {
+  background: #fff;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-left: 5px solid #cfc6b3;
+}
+.job-trial {
+  border-left-color: var(--green);
+}
+.job-delivery {
+  border-left-color: #c0702f;
+}
+.job-supply {
+  border-left-color: #2f6fb3;
+}
+.job-paidWalk {
+  border-left-color: #8a5a9a;
+}
+.job h4 {
+  margin: 0 0 4px;
+}
+.job .quote {
+  margin: 0 0 4px;
+  font-style: italic;
+}
+.btn.small {
+  font-size: 15px;
+  padding: 7px 12px;
+  min-width: 0;
+}
+.item-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 8px 0;
+}
+.order-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid #e4dccb;
+}
+.order-row.locked {
+  opacity: 0.55;
+}
+.order-row .name {
+  flex: 1;
+  font-weight: 700;
+}
+.order-row small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+}
+.swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.qty {
+  min-width: 22px;
+  text-align: center;
+  font-weight: 700;
+}
+.order-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.dog-row.single {
+  grid-template-columns: 1fr;
+}
+.dog-icon.tiny {
+  width: 30px;
+  height: 30px;
+}
+.home-news {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: min(380px, 34vw);
+  background: rgba(251, 247, 238, 0.94);
+  border-radius: 14px;
+  padding: 10px 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+.home-news h4 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.home-news p {
+  margin: 4px 0;
+  font-size: 15px;
+}
+.home-hint {
+  position: absolute;
+  left: 50%;
+  top: 70px;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: rgba(20, 24, 28, 0.78);
+  color: #fff;
+  font-weight: 700;
+}
+.home-hint:empty {
+  display: none;
+}
+.flyer-icon,
+.hud .bone {
+  display: inline-block;
+  width: 16px;
+  height: 21px;
+  border-radius: 2px;
+  background: linear-gradient(#2f9a4a 0 28%, #fff4c4 28%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+  vertical-align: middle;
+}
+.hud .bone::before,
+.hud .bone::after {
+  display: none;
+}

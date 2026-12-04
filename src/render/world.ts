@@ -35,26 +35,40 @@ const SHOP_SIGNS: [string, string][] = [
 const FACADE_COLORS = ['#e8d9b8', '#d9c09a', '#c9d3b8', '#e3c4b0', '#d7d0c4', '#e6dcc2', '#bfc9c9', '#dcb99a'];
 
 let boneGeo: THREE.BufferGeometry | null = null;
+let flyerMat: THREE.MeshStandardMaterial | null = null;
+
+/** A folded shop flyer: the pickup you post around the neighborhood. */
 function treatGeometry(): THREE.BufferGeometry {
   if (boneGeo) return boneGeo;
-  const parts: THREE.BufferGeometry[] = [];
-  const shaft = new THREE.CylinderGeometry(0.045, 0.045, 0.26, 6);
-  shaft.rotateZ(Math.PI / 2);
-  parts.push(shaft);
-  for (const sx of [-1, 1])
-    for (const sy of [-1, 1]) {
-      const k = new THREE.SphereGeometry(0.06, 6, 4);
-      k.translate(sx * 0.14, sy * 0.045, 0);
-      parts.push(k);
-    }
-  const b = new Batch();
-  const tmp = new THREE.Group();
-  const m = new THREE.MeshBasicMaterial();
-  for (const p of parts) b.add(p, m);
-  b.build(tmp, false);
-  boneGeo = (tmp.children[0] as THREE.Mesh).geometry;
-  boneGeo.scale(1.5, 1.5, 1.5);
+  const g = new THREE.PlaneGeometry(0.34, 0.46);
+  boneGeo = g;
   return boneGeo;
+}
+
+function flyerMaterial(): THREE.MeshStandardMaterial {
+  if (flyerMat) return flyerMat;
+  const c = document.createElement('canvas');
+  c.width = 68;
+  c.height = 92;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff4c4';
+  g.fillRect(0, 0, 68, 92);
+  g.fillStyle = '#2f9a4a';
+  g.fillRect(0, 0, 68, 22);
+  g.fillStyle = '#fdf8ec';
+  g.font = 'bold 12px sans-serif';
+  g.textAlign = 'center';
+  g.fillText('PET SHOP', 34, 15);
+  g.fillStyle = '#c0702f';
+  g.beginPath();
+  g.arc(34, 50, 13, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#4a4d52';
+  for (let y = 70; y < 88; y += 5) g.fillRect(10, y, 48, 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  flyerMat = new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, emissive: 0x3a3010, roughness: 0.7 });
+  return flyerMat;
 }
 
 interface Animated {
@@ -103,7 +117,7 @@ export class SegmentView {
     }
 
     const tGeo = treatGeometry();
-    const tMat = mat(PALETTE.treat, { emissive: 0x5a3a10, rough: 0.5, key: 'treat' });
+    const tMat = flyerMaterial();
     for (const t of seg.treats) {
       const m = new THREE.Mesh(tGeo, tMat);
       const ty = t.y + groundY(t.x);

@@ -32,7 +32,7 @@ const COMMIT_REACH = 1.4;
 /** Fraction of its sideways speed a pulling dog uses when moving away from its interest. */
 const DIG_IN = 0.5;
 
-export type RunMode = 'intro' | 'trial' | 'free';
+export type RunMode = 'intro' | 'trial' | 'free' | 'job';
 export type EndReason = 'finish' | 'release' | 'lostGrip' | 'snag' | 'crash' | 'doubleHit';
 export type LeashState = 'slack' | 'tension' | 'warning';
 export type DogState = 'cruise' | 'notice' | 'pull' | 'yield';

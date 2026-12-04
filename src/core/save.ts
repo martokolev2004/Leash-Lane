@@ -1,7 +1,9 @@
 import { DOG_IDS, isDogId, type DogId } from '../content/dogs';
+import { generateJobs, newBusiness, validateBusiness, type BusinessState } from './business';
 
 export const SAVE_KEY = 'leash-lane.save';
-export const SAVE_VERSION = 1;
+/** v2 added the pet shop and yard (business). v1 saves are migrated. */
+export const SAVE_VERSION = 2;
 
 export type MissionId = 'first_walk' | 'beagle_trial';
 export const MISSION_IDS: MissionId[] = ['first_walk', 'beagle_trial'];
@@ -32,6 +34,8 @@ export interface SaveData {
   runCounter: number;
   lastCommittedRun: number;
   settings: { sound: boolean; reducedMotion: boolean };
+  /** The pet shop, yard and day. Created after the first walk. */
+  business: BusinessState | null;
 }
 
 export function defaultSave(): SaveData {
@@ -52,6 +56,7 @@ export function defaultSave(): SaveData {
       sound: true,
       reducedMotion: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
     },
+    business: null,
   };
 }
 
@@ -74,7 +79,8 @@ export function validateSave(raw: unknown): { data: SaveData; repaired: boolean 
     }
     return value;
   };
-  if (r.version !== SAVE_VERSION) repaired = true;
+  // v1 is migrated silently; anything else unexpected is reported.
+  if (r.version !== SAVE_VERSION && r.version !== 1) repaired = true;
 
   d.totalTreats = take(int(r.totalTreats), 0);
   d.introPlayed = r.introPlayed === true;
@@ -123,6 +129,15 @@ export function validateSave(raw: unknown): { data: SaveData; repaired: boolean 
   const s = (r.settings && typeof r.settings === 'object' ? r.settings : {}) as Record<string, unknown>;
   if (typeof s.sound === 'boolean') d.settings.sound = s.sound;
   if (typeof s.reducedMotion === 'boolean') d.settings.reducedMotion = s.reducedMotion;
+  d.business = validateBusiness(r.business);
+  if (r.business !== undefined && r.business !== null && !d.business) repaired = true;
+  // v1 players who already played the first walk get a shop straight away.
+  if (!d.business && d.introPlayed) {
+    d.business = newBusiness((d.runCounter * 2654435761) >>> 0);
+    d.business.phase = 'day';
+    d.business.trialDone = d.missions.beagle_trial.completed;
+    d.business.jobs = generateJobs(d.business);
+  }
   return { data: d, repaired };
 }
 

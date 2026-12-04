@@ -176,6 +176,9 @@ export const STRINGS = {
       title: 'Title screen',
     },
     news: 'Shop news',
+    views: { outside: 'Outside', shop: 'Inside the shop', yard: 'Yard' },
+    viewHint: 'Click the shop or the yard to look closer. Esc steps back out.',
+    lotHint: 'The overgrown lots to the right of the yard can become part of the park: buy a Fence Extension.',
   },
 
   pause: {

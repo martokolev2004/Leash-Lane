@@ -806,9 +806,9 @@ blockquote {
 }
 .home-hint {
   position: absolute;
-  left: 50%;
-  top: 70px;
-  transform: translateX(-50%);
+  left: calc(min(410px, 42vw) + 28px);
+  bottom: 18px;
+  max-width: calc(100vw - min(410px, 42vw) - min(380px, 34vw) - 70px);
   padding: 8px 14px;
   border-radius: 10px;
   background: rgba(20, 24, 28, 0.78);
@@ -831,4 +831,16 @@ blockquote {
 .hud .bone::before,
 .hud .bone::after {
   display: none;
+}
+
+.home-views {
+  position: absolute;
+  top: 64px;
+  left: calc(min(410px, 42vw) + 28px);
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 12px;
+  background: rgba(251, 247, 238, 0.92);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
 }

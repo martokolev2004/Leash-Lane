@@ -51,6 +51,7 @@ Menus work with Tab / arrow keys and Enter.
    - **Counter:** a customer describes what they need; hand over the right item from stock.
    - **Supplier:** order stock with cash, then pick it up with a supply run.
    - **Yard:** buy a water bowl, a play tunnel or a fence extension; place, move (click), rotate (R) and put away (Delete) with the mouse.
+   - **Views:** Outside / Inside the shop / Yard buttons at the top, or click the shop or the yard. Esc steps back out. The empty lots to the right of the yard are where the park grows.
    - **Next part of the day:** morning → daytime → late afternoon (owners collect their dogs and pay) → evening (your dog goes to its doghouse) → next morning.
    - **Evening walk:** a Free Run with any unlocked dog.
 3. Finish **Milo's trial** from the job board and he comes to daycare every morning; you can also take him on paid walks and evening walks. He smells the bakery across the street about 7 seconds before your own dog would notice it, waits for a gap in the traffic and pulls you over the road.

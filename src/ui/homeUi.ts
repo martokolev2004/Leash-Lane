@@ -3,6 +3,7 @@ import { DOGS, type DogId } from '../content/dogs';
 import { STRINGS } from '../content/strings';
 import { jobBlocked, orderCost, supplierListings, yardCapacity, yardWidth, type BusinessState } from '../core/business';
 import type { SaveData } from '../core/save';
+import type { HomeCamera } from '../render/home';
 import { h } from './dom';
 
 const S = STRINGS.home;
@@ -17,6 +18,7 @@ export interface HomeActions {
   placeYard(kind: YardItemKind): void;
   giveTreat(dog: DogId): void;
   nextPhase(): void;
+  setView(view: HomeCamera): void;
   startFree(dog: DogId): void;
   replayIntro(): void;
   controls(): void;
@@ -28,6 +30,7 @@ export interface HomeActions {
 export class HomeUi {
   private readonly root: HTMLElement;
   tab: HomeTab = 'jobs';
+  view: HomeCamera = 'outside';
   private order: Record<ItemId, number> = { harness: 0, treats: 0, ball: 0, leash: 0 };
   private dog: DogId = 'mixed';
   private hint = '';
@@ -65,6 +68,24 @@ export class HomeUi {
       h('div', { class: 'home-stat' }, h('span', { class: 'flyer-icon', 'aria-hidden': 'true' }), ' ', S.flyers(b.flyersTotal)),
       h('div', { class: 'home-next' }, this.btn(S.next[b.phase], () => this.actions.nextPhase(), { primary: true, id: 'btn-next-phase' }), h('span', { class: 'meta' }, S.nextHint[b.phase])),
     );
+    const views: HomeCamera[] = ['outside', 'shop', 'yard'];
+    const viewRow = h(
+      'div',
+      { class: 'home-views', role: 'group', 'aria-label': 'Camera' },
+      ...views.map((v) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            id: `view-${v}`,
+            class: `tab${this.view === v ? ' active' : ''}`,
+            'aria-pressed': String(this.view === v),
+            onClick: () => this.actions.setView(v),
+          },
+          S.views[v],
+        ),
+      ),
+    );
     const tabs: HomeTab[] = ['jobs', 'counter', 'supplier', 'yard', 'walk', 'menu'];
     const tabRow = h(
       'nav',
@@ -81,6 +102,9 @@ export class HomeUi {
             'aria-selected': String(this.tab === t),
             onClick: () => {
               this.tab = t;
+              // The counter and the supplier are inside; the yard tab looks at the yard.
+              if (t === 'counter' || t === 'supplier') this.actions.setView('shop');
+              else if (t === 'yard') this.actions.setView('yard');
               this.render(b, save);
               document.getElementById(`tab-${t}`)?.focus();
             },
@@ -92,7 +116,7 @@ export class HomeUi {
     const panel = h('section', { class: 'home-panel', role: 'tabpanel' }, this.panel(b, save));
     const news = h('aside', { class: 'home-news', 'aria-live': 'polite' }, h('h4', {}, S.news), ...b.log.slice(0, 4).map((l) => h('p', {}, l)));
     const hint = h('div', { class: 'home-hint', role: 'status' }, this.hint);
-    this.root.replaceChildren(bar, h('div', { class: 'home-side' }, tabRow, panel), b.log.length ? news : '', hint);
+    this.root.replaceChildren(bar, viewRow, h('div', { class: 'home-side' }, tabRow, panel), b.log.length ? news : '', hint);
     if (focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
   }
 
@@ -238,6 +262,7 @@ export class HomeUi {
       h('p', { class: 'meta' }, S.yard.size(yardWidth(b), yardCapacity(b))),
       ...rows,
       h('p', { class: 'meta' }, S.yard.help),
+      b.yardExtensions < YARD.maxExtensions ? h('p', { class: 'meta' }, S.lotHint) : '',
       h('h4', {}, S.yard.daycare),
       ...dogs,
     );

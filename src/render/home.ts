@@ -16,6 +16,8 @@ export function yardCenterX(b: BusinessState): number {
   return YARD_X0 + yardWidth(b) / 2;
 }
 
+export type HomeCamera = 'outside' | 'shop' | 'yard';
+
 interface DogAgent {
   id: string;
   dog: DogId;
@@ -71,6 +73,11 @@ export class HomeView {
   private business: BusinessState | null = null;
   private camTarget = new THREE.Vector3();
   private camPos = new THREE.Vector3();
+  /** Where the camera is: the whole scene, inside the shop, or over the yard. */
+  view: HomeCamera = 'outside';
+  private readonly shopGroup = new THREE.Group();
+  private readonly ceiling: THREE.Mesh;
+  private readonly lotsGroup = new THREE.Group();
   reducedMotion = false;
 
   constructor() {
@@ -90,8 +97,9 @@ export class HomeView {
     this.lamp = new THREE.PointLight(0xffc070, 0, 14, 1.6);
     this.lamp.position.set(-6.5, 2.9, -0.5);
     this.scene.add(this.lamp);
+    this.ceiling = new THREE.Mesh(new THREE.PlaneGeometry(SHOP.x1 - SHOP.x0, SHOP.z1 - SHOP.z0), mat(0xeae2d0));
     this.buildStatic();
-    this.scene.add(this.shelves, this.yardGroup, this.itemsGroup);
+    this.scene.add(this.shelves, this.yardGroup, this.itemsGroup, this.shopGroup, this.lotsGroup);
     this.keeper.root.position.set(-4.8, 0, -1.2);
     this.scene.add(this.keeper.root);
   }
@@ -171,6 +179,72 @@ export class HomeView {
       for (const sx of [-1.12, 1.12]) this.add(baseBox(0.06, 2.6, 0.6), mat(0x8a6a48), x + sx, 0.08, S.z0 + 0.48);
       for (const y of [0.7, 1.4, 2.1]) this.add(baseBox(2.3, 0.06, 0.6), mat(0x6e4a28), x, y, S.z0 + 0.48);
     }
+    // Interior: tiled floor, posters, a display dog bed, a plant, price tags. Parented to
+    // shopGroup so a click anywhere on the shop can be picked.
+    const tiles = document.createElement('canvas');
+    tiles.width = tiles.height = 64;
+    const tg = tiles.getContext('2d')!;
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      tg.fillStyle = (i + j) % 2 ? '#d8cbb0' : '#b8a382';
+      tg.fillRect(i * 16, j * 16, 16, 16);
+    }
+    const tileTex = new THREE.CanvasTexture(tiles);
+    tileTex.colorSpace = THREE.SRGBColorSpace;
+    tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping;
+    tileTex.repeat.set(w / 2, d / 2);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.3, d - 0.3), new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.6 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(cx, 0.152, cz);
+    floor.receiveShadow = true;
+    this.shopGroup.add(floor);
+    const poster = (text: string, color: string, x: number, y: number, z: number, ry: number, pw = 2.2) => {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(pw, 0.55), signMaterial(text, color));
+      p.position.set(x, y, z);
+      p.rotation.y = ry;
+      this.shopGroup.add(p);
+    };
+    poster('WALKS · DAYCARE · DELIVERY', '#2f6fb3', cx + 0.4, 3.15, S.z0 + 0.17, 0, 4.2);
+    poster('OPEN 8:00 – 18:00', '#6e4a28', S.x0 + 0.17, 2.4, cz, Math.PI / 2);
+    poster('GOOD DOGS ONLY', '#c0702f', S.x1 - 0.17, 2.4, cz - 1.2, -Math.PI / 2);
+    // Dog bed display and a basket of balls near the window.
+    const bed = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 0.22, 16), mat(0x8a5a9a));
+    bed.position.set(-9.6, 0.27, 1.4);
+    const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.1, 16), mat(0xe8d8f0));
+    cushion.position.set(-9.6, 0.36, 1.4);
+    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.28, 0.4, 12), mat(0xb08a5a));
+    basket.position.set(-2.9, 0.35, 1.6);
+    this.shopGroup.add(bed, cushion, basket);
+    for (let i = 0; i < 5; i++) {
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), mat([0x3aa0d8, 0xf2c230, 0xd9534f][i % 3]));
+      ball.position.set(-2.9 + Math.cos(i * 1.3) * 0.15, 0.6, 1.6 + Math.sin(i * 1.3) * 0.15);
+      this.shopGroup.add(ball);
+    }
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.2, 0.45, 10), mat(0xb0623a));
+    pot.position.set(-2.6, 0.38, -3.6);
+    const plant = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 1), mat(0x4f8a3a));
+    plant.position.set(-2.6, 0.95, -3.6);
+    this.shopGroup.add(pot, plant);
+    // Till and a little bell on the counter.
+    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xd9b52c, { metal: 0.7, rough: 0.3 }));
+    bell.position.set(-3.6, 1.12, 0.05);
+    this.shopGroup.add(bell);
+    this.shopGroup.traverse((c) => (c.castShadow = true));
+    // Ceiling, shown only when the camera is inside.
+    this.ceiling.rotation.x = Math.PI / 2;
+    this.ceiling.position.set(cx, S.h, cz);
+    this.ceiling.visible = false;
+    this.scene.add(this.ceiling);
+    // An invisible box covering the shop, for clicks.
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(w, S.h, d), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.set(cx, S.h / 2, cz);
+    hit.name = 'shop-hit';
+    this.shopGroup.add(hit);
+
+    // The block at the far end of the lots marks how far the park can grow.
+    const endX = YARD_X0 + YARD.baseWidth + YARD.maxExtensions * YARD.extension + 0.4;
+    const endB = baseBox(12, 13, 10);
+    this.add(endB, facadeMaterial('#c9d3b8', 4, 4), endX + 6, 0, -0.5);
+
     // Windows of the flat upstairs, lit in the evening.
     const upstairs = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.2), this.windowsMat);
     upstairs.position.set(-16, 6, 5.55);
@@ -267,12 +341,58 @@ export class HomeView {
     const yardSign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.5), signMaterial('DAYCARE', '#c0702f'));
     yardSign.position.set(xL + 4.5, 1.25, zF + 0.05);
     this.yardGroup.add(yardSign);
+    this.syncLots(b);
     for (const it of b.yard) {
       const g = buildYardItem(it.kind);
       g.position.set(cx + it.x, 0, YARD_Z + it.z);
       g.rotation.y = (-it.rot * Math.PI) / 2;
       g.userData.itemId = it.id;
       this.itemsGroup.add(g);
+    }
+  }
+
+  /**
+   * The empty lots beside the yard: overgrown, behind an old fence, with a
+   * sign. A Fence Extension clears the next one and the yard grows into it.
+   */
+  private syncLots(b: BusinessState): void {
+    for (const c of [...this.lotsGroup.children]) {
+      this.lotsGroup.remove(c);
+      c.traverse((m) => (m as THREE.Mesh).geometry?.dispose());
+    }
+    const rand = makeRng(77);
+    const D = YARD.depth;
+    for (let i = b.yardExtensions; i < YARD.maxExtensions; i++) {
+      const x0 = YARD_X0 + YARD.baseWidth + i * YARD.extension;
+      const x1 = x0 + YARD.extension;
+      const cx = (x0 + x1) / 2;
+      const dirt = new THREE.Mesh(new THREE.PlaneGeometry(YARD.extension, D), mat(0x8a7a5a));
+      dirt.rotation.x = -Math.PI / 2;
+      dirt.position.set(cx, 0.021, YARD_Z);
+      dirt.receiveShadow = true;
+      this.lotsGroup.add(dirt);
+      for (let k = 0; k < 14; k++) {
+        const weed = new THREE.Mesh(new THREE.ConeGeometry(0.18 + rand() * 0.2, 0.4 + rand() * 0.6, 5), mat(rand() < 0.5 ? 0x6b7a3a : 0x7f8a46));
+        weed.position.set(x0 + 0.3 + rand() * (YARD.extension - 0.6), 0.25, YARD_Z - D / 2 + 0.3 + rand() * (D - 0.6));
+        weed.castShadow = true;
+        this.lotsGroup.add(weed);
+      }
+      // A rusty old fence along the street side.
+      const rust = mat(0x7a5a3a, { metal: 0.4, rough: 0.8 });
+      for (let x = x0 + 0.4; x < x1; x += 1) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.3, 0.06), rust);
+        p.position.set(x, 0.65, YARD_Z + D / 2);
+        p.rotation.z = (rand() - 0.5) * 0.25;
+        this.lotsGroup.add(p);
+      }
+      const wire = new THREE.Mesh(new THREE.BoxGeometry(YARD.extension, 1.0, 0.02), new THREE.MeshStandardMaterial({ color: 0x9a9a9a, transparent: true, opacity: 0.35 }));
+      wire.position.set(cx, 0.7, YARD_Z + D / 2);
+      this.lotsGroup.add(wire);
+      if (i === b.yardExtensions) {
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.7), signMaterial('FOR SALE · PARK LOT', '#9a3b2f'));
+        sign.position.set(cx, 1.4, YARD_Z + D / 2 + 0.05);
+        this.lotsGroup.add(sign);
+      }
     }
   }
 
@@ -465,6 +585,23 @@ export class HomeView {
     return -1;
   }
 
+  /** What a click outside placement means: the shop, the yard, or nothing. */
+  pickArea(ndcX: number, ndcY: number): HomeCamera | null {
+    const b = this.business;
+    this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    if (this.raycaster.intersectObjects(this.shopGroup.children, false).length) return 'shop';
+    const hit = new THREE.Vector3();
+    if (b && this.raycaster.ray.intersectPlane(this.ground, hit)) {
+      const W = yardWidth(b) / 2;
+      if (Math.abs(hit.x - yardCenterX(b)) < W && Math.abs(hit.z - YARD_Z) < YARD.depth / 2) return 'yard';
+    }
+    return null;
+  }
+
+  setView(v: HomeCamera): void {
+    this.view = v;
+  }
+
   // ---------------------------------------------------------------- frame
 
   resize(w: number, h: number): void {
@@ -506,21 +643,45 @@ export class HomeView {
       for (const m of this.ghostMats) m.emissive.setHex(p.valid ? 0x0a5a1a : 0x7a0a0a);
     }
 
-    // Camera frames the shop and the whole yard.
+    // Camera: the whole scene, inside the shop, or over the yard.
+    // The left panel covers about a third of the screen, so targets sit left of centre.
     const W = yardWidth(b);
-    const left = SHOP.x0 - 1;
-    const right = YARD_X0 + W + 1;
-    const span = right - left;
-    // The left panel covers about a third of the screen: frame the scene to its right.
-    const midX = (left + right) / 2 - span * 0.27;
-    const dist = span * 0.92 + 3;
-    this.camTarget.set(midX, 0.6, -0.8);
     const drift = this.reducedMotion ? 0 : Math.sin(this.time * 0.08) * 0.8;
-    const want = new THREE.Vector3(midX + drift, dist * 0.62, dist * 0.78 + 2);
-    if (this.camPos.lengthSq() === 0) this.camPos.copy(want);
-    this.camPos.lerp(want, Math.min(1, dt * 2));
+    let want: THREE.Vector3;
+    let look: THREE.Vector3;
+    if (this.view === 'shop') {
+      // Standing just inside the glass door, looking at the counter and shelves.
+      want = new THREE.Vector3(-3.4, 2.7, 2.3);
+      look = new THREE.Vector3(-6.9, 0.9, -1.9);
+    } else if (this.view === 'yard') {
+      const cx = yardCenterX(b);
+      const span = W + 2;
+      want = new THREE.Vector3(cx - span * 0.18 + drift * 0.3, span * 0.55 + 2.5, YARD_Z + span * 0.62 + 2.5);
+      look = new THREE.Vector3(cx - span * 0.18, 0, YARD_Z - 0.5);
+    } else {
+      const left = SHOP.x0 - 1;
+      const right = YARD_X0 + YARD.baseWidth + YARD.maxExtensions * YARD.extension + 1;
+      const span = right - left;
+      const midX = (left + right) / 2 - span * 0.2;
+      const dist = span * 0.98 + 4;
+      want = new THREE.Vector3(midX + drift, dist * 0.62, dist * 0.78 + 2);
+      look = new THREE.Vector3(midX, 0.6, -0.8);
+    }
+    this.ceiling.visible = this.view === 'shop';
+    if (this.camPos.lengthSq() === 0) {
+      this.camPos.copy(want);
+      this.camTarget.copy(look);
+    }
+    const k = Math.min(1, dt * 3);
+    this.camPos.lerp(want, k);
+    this.camTarget.lerp(look, k);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camTarget);
+    const fov = this.view === 'shop' ? 58 : 42;
+    if (Math.abs(this.camera.fov - fov) > 0.05) {
+      this.camera.fov += (fov - this.camera.fov) * k;
+      this.camera.updateProjectionMatrix();
+    }
   }
 }
 

@@ -128,6 +128,7 @@ export class Game {
         if (err) this.homeUi.setHint(err);
         else this.sfx.bark(dog === 'beagle');
       }),
+      setView: (v) => this.setHomeView(v),
       nextPhase: () => this.shopAction((b) => {
         this.home.cancelPlacement();
         nextPhase(b);
@@ -202,8 +203,16 @@ export class Game {
     this.state = 'home';
     this.ui.clear();
     this.homeUi.show(true);
-    this.homeUi.setHint('');
+    this.homeUi.setHint(STRINGS.home.viewHint);
     this.homeUi.update(b, this.store.data);
+  }
+
+  private setHomeView(v: 'outside' | 'shop' | 'yard'): void {
+    if (v !== 'yard') this.home.cancelPlacement();
+    this.home.setView(v);
+    this.homeUi.view = v;
+    const b = this.business;
+    if (b) this.homeUi.update(b, this.store.data);
   }
 
   private enterMenu(): void {
@@ -335,7 +344,7 @@ export class Game {
         else if (this.state === 'home' && this.home.placing) {
           this.home.cancelPlacement();
           this.homeUi.setHint('');
-        }
+        } else if (this.state === 'home' && this.home.view !== 'outside') this.setHomeView('outside');
         return;
       }
       if (this.state === 'home' && this.home.placing) {
@@ -405,8 +414,16 @@ export class Game {
       }
       const b = this.business;
       if (!b) return;
-      const id = this.home.pickItem(x, y);
+      const id = this.home.view === 'shop' ? -1 : this.home.pickItem(x, y);
       const item = b.yard.find((i) => i.id === id);
+      if (!item && this.home.view === 'outside') {
+        const area = this.home.pickArea(x, y);
+        if (area) {
+          this.homeUi.tab = area === 'shop' ? 'counter' : 'yard';
+          this.setHomeView(area);
+        }
+        return;
+      }
       if (item) {
         this.home.startPlacement(item.kind, item.id, item.rot);
         this.home.pointerMove(x, y);

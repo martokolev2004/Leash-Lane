@@ -69,6 +69,46 @@ export const TUNING = {
     wobbleSpeedFactor: 0.85,
   },
 
+  /**
+   * Cats and squirrels on the sidewalks. A dog that spots one across the
+   * street bolts for it, straight through the parked cars and the traffic,
+   * unless the walker holds it back (steer away while the leash is tight).
+   */
+  critters: {
+    /** Gap between critters at difficulty 0 and 1 (metres). */
+    sparseGap: 120,
+    denseGap: 55,
+    spawnAhead: 120,
+    /** No critters before this distance into a run. */
+    firstAt: 70,
+    /** The dog spots a critter across the street this far ahead. */
+    noticeAhead: 17,
+    minAhead: 5,
+    /** Seconds the dog freezes and barks before it bolts. */
+    cue: 0.5,
+    /** Sideways speed and pull multipliers while bolting. */
+    dartSpeed: 1.9,
+    dartPull: 1.8,
+    /** A bolt gives up after this long. */
+    maxDart: 4,
+    /** The critter runs off when the dog gets this close sideways. */
+    fleeReach: 3.2,
+    fleeSpeed: 7,
+  },
+
+  /**
+   * Run difficulty 0..1: harder jobs, later days and long free runs.
+   * It adds pace and traffic and brings critters more often.
+   */
+  difficulty: {
+    paceBonus: 0.9,
+    /** Traffic density multiplier at difficulty 1 is 1 + trafficBonus. */
+    trafficBonus: 0.7,
+    pedestrianBonus: 0.4,
+    /** Free Run reaches difficulty 1 after this many metres. */
+    freeRunFull: 1400,
+  },
+
   human: {
     radius: 0.32,
     /** Half depth of the walker's footprint along the route. */

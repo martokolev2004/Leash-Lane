@@ -218,3 +218,62 @@ describe('layout variation', () => {
     expect(new Set(ids).size).toBe(INTRO_LAYOUTS.length);
   });
 });
+
+describe('cats and squirrels', () => {
+  /** A quiet street with one cat on the far (left) sidewalk; the walker starts on the right sidewalk. */
+  function withCat(dog = DOGS.mixed) {
+    let used = false;
+    const data = seg({});
+    const route = new Route(() => (used ? null : ((used = true), data)));
+    const sim = new RunSim({ route, dog, mode: 'intro', tutorial: false });
+    sim.life.critters.push({ id: 999, kind: 'cat', s: 30, x: -7.75, state: 'idle', fleeT: 0, roll: 0, look: 0 });
+    return sim;
+  }
+
+  it('the dog bolts across the street and drags a walker who does nothing', () => {
+    const sim = withCat();
+    const events: string[] = [];
+    let minHumanX = Infinity;
+    run(sim, 4, (s) => {
+      for (const e of s.drainEvents()) events.push(e.type);
+      minHumanX = Math.min(minHumanX, s.human.x);
+      return NO_INTENT;
+    });
+    expect(events).toContain('dartCue');
+    expect(events).toContain('dartGo');
+    expect(events).not.toContain('dartHeld');
+    // Pulled off the kerb into the road.
+    expect(minHumanX).toBeLessThan(TUNING.street.curb);
+  });
+
+  it('holding back (steering away once it bolts) stops the dog and keeps the walker on the sidewalk', () => {
+    const sim = withCat();
+    const events: string[] = [];
+    let minHumanX = Infinity;
+    run(sim, 4, (s) => {
+      for (const e of s.drainEvents()) events.push(e.type);
+      minHumanX = Math.min(minHumanX, s.human.x);
+      return { ...NO_INTENT, steer: s.dog.dart?.phase === 'run' ? -s.dartDir : 0 };
+    });
+    expect(events).toContain('dartHeld');
+    expect(sim.dartsHeld).toBe(1);
+    expect(sim.ended).toBeNull();
+    expect(minHumanX).toBeGreaterThan(TUNING.street.curb);
+    expect(sim.dog.dart).toBeNull();
+  });
+
+  it('a dog that does not chase (roll above its chance) ignores the cat', () => {
+    const sim = withCat({ ...DOGS.mixed, chase: { chance: 0, hold: 0.4 } });
+    run(sim, 3);
+    expect(sim.darts).toBe(0);
+  });
+
+  it('harder runs are faster', () => {
+    const route = () => new Route(fixedLayoutSource(INTRO_LAYOUTS[0], 1, false, false));
+    const easy = new RunSim({ route: route(), dog: DOGS.mixed, mode: 'job', tutorial: false, difficulty: 0 });
+    const hard = new RunSim({ route: route(), dog: DOGS.mixed, mode: 'job', tutorial: false, difficulty: 1 });
+    run(easy, 2);
+    run(hard, 2);
+    expect(hard.human.s).toBeGreaterThan(easy.human.s + 1);
+  });
+});

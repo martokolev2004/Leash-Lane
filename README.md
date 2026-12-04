@@ -46,8 +46,9 @@ Menus work with Tab / arrow keys and Enter.
 ## Demo progression
 
 1. **Play** on a fresh profile drops you straight into **First Walk**, already moving along the sidewalk with your dog. Three short prompts teach steering, jumping and ducking. Cars come toward you in the road: you can cross, but a car (or a parked one) ends the run. Bumping into a pedestrian only makes you wobble. The pickups on the route are the shop's flyers.
+   - **Cats and squirrels:** when your dog spots one across the street, it freezes and barks, then bolts straight into the road and drags you along. When the red prompt appears, steer **away** from the animal (the key it shows) to brace and hold the dog back.
 2. After the walk you arrive at your late aunt's **pet shop** with the daycare yard next to it. This is home base between runs:
-   - **Job board:** every run has a reason — a delivery to an address, a supply run to Market Square, a paid walk to the park, or Nadia's trial walk with Milo. Up to two jobs fit in a day.
+   - **Job board:** every run has a reason — a delivery to an address, a supply run to Market Square, a paid walk to the park, or Nadia's trial walk with Milo. Up to two jobs fit in a day. From day 2 jobs come as *Busy streets* or *Rush hour*: faster pace, more traffic and more cats, a longer route and better pay. Finish a paid job without stumbling for a tip.
    - **Counter:** a customer describes what they need; hand over the right item from stock.
    - **Supplier:** order stock with cash, then pick it up with a supply run.
    - **Yard:** it starts overgrown and full of junk. **Tidy up the yard** (€5, takes part of the day) step by step; a tidier yard earns more from daycare. Buy a water bowl, a play tunnel or a fence extension; place, move (click), rotate (R) and put away (Delete) with the mouse.
@@ -61,8 +62,8 @@ Menus work with Tab / arrow keys and Enter.
 
 | What | Where |
 | --- | --- |
-| Leash slack/limits, grip window, pull strength, walker steering, jump, duck, stumble, camera | `src/config/tuning.ts` |
-| Dog pace, turn speed, pull, persistence, notice distances, interests | `src/content/dogs.ts` |
+| Leash slack/limits, grip window, pull strength, walker steering, jump, duck, stumble, camera, cats and squirrels, difficulty | `src/config/tuning.ts` |
+| Dog pace, turn speed, pull, persistence, notice distances, interests, chasing | `src/content/dogs.ts` |
 | Obstacle sizes and severities (collision and models share these) | `src/content/obstacles.ts` |
 | Route segments (walls, obstacles, flyers, dog interests, prompts) | `src/content/segments.ts` |
 | Shop items, prices, yard items, jobs, customers, daycare clients | `src/content/business.ts` |

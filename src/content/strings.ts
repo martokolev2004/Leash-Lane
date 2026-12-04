@@ -25,6 +25,13 @@ export const STRINGS = {
     metres: (m: number) => `${m} m`,
   },
 
+  /** The dog bolts for a cat or squirrel across the street. */
+  dart: {
+    cue: (critter: 'cat' | 'squirrel') => (critter === 'cat' ? 'A cat across the street!' : 'A squirrel across the street!'),
+    hold: 'Hold him back: steer away',
+    held: 'Held back. Good dog.',
+  },
+
   prompts: {
     steer: { keys: ['A', 'D'], text: 'Steer with A / D' },
     jump: { keys: ['Space'], text: 'Press Space to jump' },
@@ -97,6 +104,7 @@ export const STRINGS = {
     retryHint: 'Press Enter to retry',
     continueHint: 'Press Enter to go back to the shop',
     backToShop: 'Back to the shop',
+    heldBack: (held: number, total: number) => `Held the dog back ${held} of ${total} ${total === 1 ? 'time' : 'times'} when it bolted for a cat or squirrel.`,
     jobDone: 'Job done',
     jobFailed: 'Job not done',
     jobReasons: {
@@ -123,6 +131,9 @@ export const STRINGS = {
       empty: 'No jobs left today.',
       reward: (cash: number, rep: number) => `${cash ? `€${cash}` : 'No pay'}${rep ? ` · +${rep} reputation` : ''}`,
       to: (dest: string) => `To: ${dest}`,
+      levels: ['Quiet streets', 'Busy streets', 'Rush hour'] as const,
+      levelHint: 'Busier streets: faster pace, more traffic and more cats. Longer route, better pay.',
+      cleanTip: 'No stumbles: the client adds a tip.',
       withDog: (name: string) => `With: ${name}`,
       start: 'Take this job',
       blocked: {

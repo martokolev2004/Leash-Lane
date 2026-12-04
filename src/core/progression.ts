@@ -21,6 +21,11 @@ export interface RunOutcome {
   label?: string;
   distance: number;
   treats: number;
+  /** Stumbles during the run. */
+  hits?: number;
+  /** Times the dog bolted for a cat or squirrel, and how many of those the walker held back. */
+  darts?: number;
+  dartsHeld?: number;
 }
 
 /** What the results screen shows. Produced exactly once per run. */
@@ -113,7 +118,7 @@ export function commitRun(store: SaveStore, info: RunInfo, outcome: RunOutcome):
   // The shop: jobs pay out, flyers bring customers. The shop opens after the first walk.
   if (!d.business && info.mode === 'intro') d.business = newBusiness((info.seed * 2654435761 + info.runId) >>> 0);
   if (d.business) {
-    if (info.job) result.shopMessages = finishJob(d.business, info.job.id, { success: outcome.reason === 'finish', flyers: outcome.treats });
+    if (info.job) result.shopMessages = finishJob(d.business, info.job.id, { success: outcome.reason === 'finish', flyers: outcome.treats, stumbles: outcome.hits });
     else if (info.mode === 'intro') afterIntro(d.business, outcome.treats);
     else addFlyers(d.business, outcome.treats);
   }

@@ -5,7 +5,10 @@ import {
   tidyBlocked,
   tidyYard,
   buyYardItem,
+  cleanTip,
   finishJob,
+  generateJobs,
+  jobDifficulty,
   giveTreat,
   jobBlocked,
   newBusiness,
@@ -229,5 +232,47 @@ describe('tidying the yard', () => {
     const cash = b.cash;
     nextPhase(b);
     expect(b.cash).toBe(cash + 15 + 3);
+  });
+});
+
+describe('harder jobs', () => {
+  it('the first day is quiet; later days bring busier, better-paid jobs', () => {
+    const b = newBusiness(11);
+    expect(b.jobs.every((j) => (j.level ?? 1) === 1)).toBe(true);
+    const levels: number[] = [];
+    for (let day = 2; day <= 12; day++) {
+      b.day = day;
+      for (const j of generateJobs(b)) if (j.kind === 'delivery') levels.push(j.level ?? 1);
+    }
+    expect(Math.max(...levels)).toBe(3);
+    const easy = { ...b.jobs[0], kind: 'delivery' as const, level: 1 as const };
+    const hard = { ...easy, level: 3 as const };
+    expect(jobDifficulty(hard, 5)).toBeGreaterThan(jobDifficulty(easy, 5) + 0.5);
+    expect(jobDifficulty(hard, 30)).toBeLessThanOrEqual(1);
+  });
+
+  it('a walk without a stumble earns a tip', () => {
+    const b = newBusiness(3);
+    const job = b.jobs.find((j) => j.kind === 'delivery')!;
+    b.stock[job.item!] = 5;
+    const cash = b.cash;
+    const msgs = finishJob(b, job.id, { success: true, flyers: 0, stumbles: 0 });
+    expect(b.cash).toBe(cash + job.cash + cleanTip(job));
+    expect(msgs.some((m) => m.includes('tip'))).toBe(true);
+
+    const b2 = newBusiness(3);
+    b2.stock[job.item!] = 5;
+    finishJob(b2, job.id, { success: true, flyers: 0, stumbles: 1 });
+    expect(b2.cash).toBe(cash + job.cash);
+  });
+
+  it('keeps job levels in saves and rejects bad ones', () => {
+    const b = newBusiness(5);
+    b.jobs[0].level = 3;
+    const ok = validateBusiness(JSON.parse(JSON.stringify(b)));
+    expect(ok?.jobs[0].level).toBe(3);
+    const bad = JSON.parse(JSON.stringify(b));
+    bad.jobs[0].level = 9;
+    expect(validateBusiness(bad)?.jobs.every((j) => (j.level as number | undefined) !== 9)).toBe(true);
   });
 });

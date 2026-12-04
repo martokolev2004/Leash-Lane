@@ -13,6 +13,7 @@ import {
   type ItemId,
   type Job,
   type JobKind,
+  type JobLevel,
   type YardItemKind,
 } from '../content/business';
 import { isDogId, type DogId } from '../content/dogs';
@@ -126,8 +127,29 @@ function rngFor(b: BusinessState, salt: number): () => number {
 }
 
 /** Today's job board. Rebuilt when the day starts or when something changes it (an order, a trial). */
+/** Later days bring busier streets. */
+function rollLevel(rand: () => number, day: number): JobLevel {
+  let level = 1;
+  if (day >= 2 && rand() < Math.min(0.75, 0.3 + day * 0.08)) level++;
+  if (day >= 4 && rand() < Math.min(0.6, (day - 3) * 0.15)) level++;
+  return level as JobLevel;
+}
+
+/** Extra pay for a harder job. */
+export function levelBonus(level: JobLevel | undefined): number {
+  return ((level ?? 1) - 1) * 5;
+}
+
+/** Run difficulty 0..1 for a job: its level plus a little for every day in business. */
+export function jobDifficulty(job: Job, day: number): number {
+  if (job.kind === 'trial') return 0.1;
+  const level = job.level ?? 1;
+  return Math.min(1, ((level - 1) / 2) * 0.75 + Math.min(0.25, (day - 1) * 0.03));
+}
+
 export function generateJobs(b: BusinessState): Job[] {
   const rand = rngFor(b, 1);
+  const levelRand = rngFor(b, 7);
   const jobs: Job[] = [];
   const pick = <T>(list: T[]) => list[Math.floor(rand() * list.length)];
   if (!b.trialDone) {
@@ -143,16 +165,18 @@ export function generateJobs(b: BusinessState): Job[] {
       rep: 2,
     });
   } else {
+    const level = rollLevel(levelRand, b.day);
     jobs.push({
       id: `${b.day}-walk`,
       kind: 'paidWalk',
       title: 'Paid walk: Milo to the park',
       client: 'Nadia',
-      line: 'Wear him out, please. I have a meeting at six.',
+      line: level === 3 ? 'Rush hour, I know. He still needs his walk.' : 'Wear him out, please. I have a meeting at six.',
       destination: 'CITY PARK',
       dog: 'beagle',
-      cash: 12,
+      cash: 12 + levelBonus(level),
       rep: 1,
+      level,
     });
   }
   const deliveries = 1 + Math.min(2, Math.floor(b.reputation / 4));
@@ -163,6 +187,7 @@ export function generateJobs(b: BusinessState): Job[] {
     while (used.has(address)) address = pick(ADDRESSES);
     used.add(address);
     const client = pick(CUSTOMER_NAMES);
+    const level = rollLevel(levelRand, b.day);
     jobs.push({
       id: `${b.day}-delivery-${i}`,
       kind: 'delivery',
@@ -171,9 +196,10 @@ export function generateJobs(b: BusinessState): Job[] {
       line: `Could you bring a ${ITEMS[item].name.toLowerCase()} to ${address}? I can’t leave the flat today.`,
       destination: address.toUpperCase(),
       dog: 'mixed',
-      cash: ITEMS[item].sell + 4,
-      rep: 1,
+      cash: ITEMS[item].sell + 4 + levelBonus(level),
+      rep: level === 3 ? 2 : 1,
       item,
+      level,
     });
   }
   if (b.pendingOrder) jobs.push(supplyJob(b));
@@ -213,6 +239,13 @@ function advanceAfterJob(b: BusinessState): void {
 export interface JobOutcome {
   success: boolean;
   flyers: number;
+  /** Stumbles on the way; a clean walk earns a tip. */
+  stumbles?: number;
+}
+
+/** Tip for finishing a paid job without a single stumble. */
+export function cleanTip(job: Job): number {
+  return job.cash > 0 ? 2 + (job.level ?? 1) : 0;
 }
 
 /** Apply a finished job run. Time moves on whatever the result. */
@@ -237,6 +270,11 @@ export function finishJob(b: BusinessState, jobId: string, out: JobOutcome): str
       msgs.push('Nadia trusts you with Milo. He’ll come to daycare from tomorrow.');
     } else {
       msgs.push(`${job.client} paid €${job.cash} for the walk.`);
+    }
+    const tip = cleanTip(job);
+    if (out.stumbles === 0 && tip > 0) {
+      b.cash += tip;
+      msgs.push(`Not a single stumble: ${job.client} adds a €${tip} tip.`);
     }
   } else {
     msgs.push(job.kind === 'delivery' ? 'The delivery didn’t arrive. The item is back on the shelf.' : 'That didn’t go to plan. You can try again later.');
@@ -525,6 +563,7 @@ function validJob(v: unknown): Job | null {
   const rep = int(j.rep, 0, 100);
   if (cash === null || rep === null) return null;
   if (j.item !== undefined && !ITEM_IDS.includes(j.item as ItemId)) return null;
+  if (j.level !== undefined && j.level !== 1 && j.level !== 2 && j.level !== 3) return null;
   return j as unknown as Job;
 }
 

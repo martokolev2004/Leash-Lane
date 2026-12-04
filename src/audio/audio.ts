@@ -73,10 +73,22 @@ export class Sfx {
     this.tone(heavy ? 90 : 140, heavy ? 0.35 : 0.18, 'sine', 0.7, 50);
     this.noise(heavy ? 0.3 : 0.15, 0.5, 900);
   }
-  bark(small: boolean): void {
+  bark(small: boolean, excited = false): void {
     const base = small ? 620 : 430;
-    this.tone(base, 0.09, 'sawtooth', 0.18, base * 0.7);
-    this.tone(base * 1.1, 0.08, 'sawtooth', 0.15, base * 0.75, 0.13);
+    const v = excited ? 1.5 : 1;
+    this.tone(base, 0.09, 'sawtooth', 0.18 * v, base * 0.7);
+    this.tone(base * 1.1, 0.08, 'sawtooth', 0.15 * v, base * 0.75, 0.13);
+    if (excited) this.tone(base * 1.2, 0.08, 'sawtooth', 0.2, base * 0.8, 0.26);
+  }
+  /** Tyres skidding: a car braking hard for you or the dog. */
+  screech(): void {
+    this.noise(0.55, 0.22, 3200);
+    this.tone(1250, 0.5, 'sawtooth', 0.04, 980);
+  }
+  /** Held the dog back. */
+  good(): void {
+    this.tone(660, 0.1, 'triangle', 0.2);
+    this.tone(990, 0.14, 'triangle', 0.18, undefined, 0.08);
   }
   creak(): void {
     if (!this.ctx) return;

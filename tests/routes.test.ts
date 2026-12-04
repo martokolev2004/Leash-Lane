@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/config/tuning';
 import { DOGS, type DogId } from '../src/content/dogs';
 import { fixedLayoutSource, freeRunSource, INTRO_LAYOUTS, jobLayoutSource, TRIAL_LAYOUT, type FixedLayout } from '../src/content/layouts';
-import { newBusiness } from '../src/core/business';
+import { jobDifficulty, newBusiness } from '../src/core/business';
 import { OBSTACLES } from '../src/content/obstacles';
 import { Route } from '../src/core/route';
 import { RunSim } from '../src/core/sim';
@@ -100,12 +100,14 @@ describe('every advertised branch is reachable', () => {
       { ...b.jobs[0], kind: 'delivery' as const, dog: 'mixed' as const, destination: 'ROSE ST. 3' },
       { ...b.jobs[0], kind: 'supply' as const, dog: 'mixed' as const, destination: 'MARKET SQUARE' },
     ];
-    for (const job of jobs)
+    for (const base of jobs)
       for (const seed of [1, 2, 3, 4])
         for (const policy of ['stay', 'dog'] as BranchPolicy[]) {
+          // Every level: rush hour is faster with more traffic and cats, but still fair.
+          const job = { ...base, level: ((seed % 3) + 1) as 1 | 2 | 3 };
           const { source } = jobLayoutSource(job, seed, true);
           const route = new Route(source);
-          const sim = new RunSim({ route, dog: DOGS[job.dog], mode: 'job', tutorial: false, seed });
+          const sim = new RunSim({ route, dog: DOGS[job.dog], mode: 'job', tutorial: false, seed, difficulty: jobDifficulty(job, 6) });
           runBot(sim, new Bot(policy));
           expect(sim.ended?.reason, `${job.kind} seed ${seed} ${policy}: ${sim.ended?.label} at ${sim.distance.toFixed(0)}`).toBe('finish');
           const finishProps = route.segments.flatMap((g) => g.props).filter((p) => p.type === 'finishArch');

@@ -22,7 +22,11 @@ export class Bot {
   readonly choices = new Map<number, Interval>();
   private duckUntil = -1;
 
-  constructor(readonly policy: BranchPolicy) {}
+  /** holdsBack: when the dog bolts for a critter, steer away until it gives up. */
+  constructor(
+    readonly policy: BranchPolicy,
+    readonly holdsBack = true,
+  ) {}
 
   intent(sim: RunSim): RunIntent {
     const hu = sim.human;
@@ -49,7 +53,9 @@ export class Bot {
       target = Math.max(corridor.a, Math.min(corridor.b, target));
       if (target === corridor.a || target === corridor.b) target = (corridor.a + corridor.b) / 2;
     } else if (this.policy === 'dog') {
-      target = sim.dog.x;
+      // Follow the dog's choices, but not a dog that bolted into the road and is coming back.
+      const stray = Math.abs(sim.dog.x) < ST.curb && sim.dog.state !== 'pull';
+      if (!stray) target = sim.dog.x;
     }
 
     // If a wall or hedge separates us from the dog, stay within easy leash reach.
@@ -73,7 +79,12 @@ export class Bot {
 
     const err = target - hu.x;
     const v = hu.vxPlayer + hu.vxLeash;
-    const steer = Math.abs(err) < 0.08 && Math.abs(v) < 0.5 ? 0 : Math.max(-1, Math.min(1, err * 2.2 - v * 0.42));
+    let steer = Math.abs(err) < 0.08 && Math.abs(v) < 0.5 ? 0 : Math.max(-1, Math.min(1, err * 2.2 - v * 0.42));
+    const dart = sim.dog.dart;
+    if (dart) {
+      if (!this.holdsBack) steer = 0;
+      else if (dart.phase === 'run') steer = -sim.dartDir;
+    }
     return { steer, jump, duck, release: false };
   }
 

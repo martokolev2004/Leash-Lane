@@ -3,6 +3,7 @@ import { TUNING } from '../config/tuning';
 import type { DogId } from '../content/dogs';
 import type { RunSim } from '../core/sim';
 import { DogModel, PEDESTRIAN_LOOKS, WalkerModel } from './characters';
+import { CritterModel } from './critters';
 import { LeashView } from './leash';
 import { buildCar, CAR_COLORS, disposeGroup } from './vehicles';
 import { groundY, WorldView } from './world';
@@ -33,6 +34,7 @@ export class GameRenderer {
   private trailEnd = new THREE.Vector3();
   private readonly carViews = new Map<number, THREE.Group>();
   private readonly pedViews = new Map<number, { model: WalkerModel; phase: number; root: THREE.Group }>();
+  private readonly critterViews = new Map<number, CritterModel>();
   private readonly lifeGroup = new THREE.Group();
   reducedMotion = false;
 
@@ -89,6 +91,8 @@ export class GameRenderer {
     this.carViews.clear();
     for (const p of this.pedViews.values()) disposeGroup(p.root);
     this.pedViews.clear();
+    for (const c of this.critterViews.values()) disposeGroup(c.root);
+    this.critterViews.clear();
     if (!this.dog || this.dog.id !== dogId) {
       if (this.dog) this.scene.remove(this.dog.root);
       this.dog = new DogModel(dogId);
@@ -303,6 +307,29 @@ export class GameRenderer {
     for (const [id, v] of this.pedViews) if (!seen.has(id)) {
       disposeGroup(v.root);
       this.pedViews.delete(id);
+    }
+    seen.clear();
+    const target = sim.dog.dart?.critterId;
+    for (const c of sim.life.critters) {
+      seen.add(c.id);
+      let v = this.critterViews.get(c.id);
+      if (!v) {
+        v = new CritterModel(c.kind, c.look);
+        this.critterViews.set(c.id, v);
+        this.lifeGroup.add(v.root);
+      }
+      const w = route.toWorld(c.s, c.x, groundY(c.x));
+      v.root.position.set(w.x, w.y, w.z);
+      const side = Math.sign(c.x) || 1;
+      // Sitting: facing the street. Fleeing: away from it and onward.
+      const turn = c.state === 'flee' ? -side * 0.9 : side * (Math.PI / 2 - 0.35);
+      v.root.rotation.y = -w.heading + turn;
+      v.root.visible = c.state !== 'gone';
+      v.pose(c.state === 'flee', target === c.id, this.time, dt);
+    }
+    for (const [id, v] of this.critterViews) if (!seen.has(id)) {
+      disposeGroup(v.root);
+      this.critterViews.delete(id);
     }
   }
 

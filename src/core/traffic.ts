@@ -5,6 +5,8 @@ import { intervalFor, type Route } from './route';
 const T = TUNING.traffic;
 const P = TUNING.pedestrians;
 const ST = TUNING.street;
+const CR = TUNING.critters;
+const DF = TUNING.difficulty;
 
 /** An oncoming car. It moves toward -s (toward the walker). */
 export interface Car {
@@ -35,6 +37,21 @@ export interface Pedestrian {
   look: number;
 }
 
+export type CritterKind = 'cat' | 'squirrel';
+
+/** A cat or squirrel by a building on a sidewalk. Runs off when a dog comes close. */
+export interface Critter {
+  id: number;
+  kind: CritterKind;
+  s: number;
+  x: number;
+  state: 'idle' | 'flee' | 'gone';
+  fleeT: number;
+  /** 0..1, compared with the dog's chase chance. */
+  roll: number;
+  look: number;
+}
+
 export interface Mover {
   s: number;
   x: number;
@@ -43,6 +60,8 @@ export interface Mover {
 
 export interface LifeEvents {
   honk: boolean;
+  /** A car braked hard for the walker or the dog. */
+  screech: boolean;
 }
 
 /** Sidewalk band on a side (+1 right, -1 left), as [inner, outer] absolute x. */
@@ -58,26 +77,39 @@ function sidewalk(side: number): [number, number] {
 export class StreetLife {
   readonly cars: Car[] = [];
   readonly peds: Pedestrian[] = [];
+  readonly critters: Critter[] = [];
+  /** 0..1: more cars, people and critters. Set by the run each step. */
+  difficulty = 0;
   private readonly rand: () => number;
+  /** Separate stream so critters never change where cars and people appear. */
+  private readonly critterRand: () => number;
   private carCursor: number;
   private pedCursor: number;
+  private critterCursor: number;
   private nextId = 1;
 
   constructor(
     private readonly route: Route,
     seed: number,
     startS: number,
+    difficulty = 0,
   ) {
     this.rand = makeRng(seed ^ 0x5bd1e995);
+    this.critterRand = makeRng(seed ^ 0x2c1b3c6d);
     this.carCursor = startS + 35;
     this.pedCursor = startS + 18;
+    this.critterCursor = startS + CR.firstAt;
+    this.difficulty = difficulty;
   }
 
   private density(s: number, key: 'traffic' | 'pedestrians'): number {
     if (this.route.isFinite && s > this.route.length - 2) return 0;
     this.route.ensure(s + 1);
     if (s > this.route.length) return 0;
-    return this.route.segmentAt(s).data[key];
+    const d = this.route.segmentAt(s).data[key];
+    if (d <= 0) return 0;
+    const bonus = key === 'traffic' ? DF.trafficBonus : DF.pedestrianBonus;
+    return Math.min(1.6, d * (1 + bonus * this.difficulty));
   }
 
   private spawn(humanS: number): void {
@@ -105,7 +137,7 @@ export class StreetLife {
           honkT: 9,
         });
       }
-      const gap = T.sparseGap + (T.denseGap - T.sparseGap) * d;
+      const gap = Math.max(T.carLength + 8, T.sparseGap + (T.denseGap - T.sparseGap) * d);
       this.carCursor += gap * (0.6 + this.rand() * 0.8);
     }
     while (this.pedCursor < humanS + P.spawnAhead) {
@@ -130,8 +162,27 @@ export class StreetLife {
           look: Math.floor(this.rand() * 6),
         });
       }
-      const gap = P.sparseGap + (P.denseGap - P.sparseGap) * d;
+      const gap = Math.max(6, P.sparseGap + (P.denseGap - P.sparseGap) * d);
       this.pedCursor += gap * (0.6 + this.rand() * 0.8);
+    }
+    while (this.critterCursor < humanS + CR.spawnAhead) {
+      const r = this.critterRand;
+      if (this.route.isFinite && this.critterCursor > this.route.length - 30) break;
+      // Critters live where people do: quiet test routes (no life) have none.
+      if (this.density(this.critterCursor, 'pedestrians') <= 0) {
+        this.critterCursor += 10;
+        continue;
+      }
+      const side = r() < 0.5 ? 1 : -1;
+      const x = side * (ST.buildingLine - 0.75);
+      const kind: CritterKind = r() < 0.6 ? 'cat' : 'squirrel';
+      const roll = r();
+      const look = Math.floor(r() * 4);
+      if (this.spotFree(this.critterCursor, x)) {
+        this.critters.push({ id: this.nextId++, kind, s: this.critterCursor, x, state: 'idle', fleeT: 0, roll, look });
+      }
+      const gap = CR.sparseGap + (CR.denseGap - CR.sparseGap) * this.difficulty;
+      this.critterCursor += gap * (0.7 + r() * 0.6);
     }
   }
 
@@ -173,6 +224,7 @@ export class StreetLife {
 
     for (const c of this.cars) {
       const { blocked, byWalker } = this.blockedAhead(c, things);
+      if (blocked && byWalker && !c.braking && c.v > 4 && c.s - humanS < 30) events.screech = true;
       c.braking = blocked;
       if (blocked) c.v = Math.max(0, c.v - T.brakeDecel * dt);
       else c.v = Math.min(c.cruise, c.v + T.accel * dt);
@@ -209,6 +261,25 @@ export class StreetLife {
     for (let i = this.peds.length - 1; i >= 0; i--) {
       const p = this.peds[i];
       if (p.s < humanS - 25 || p.s > humanS + 200) this.peds.splice(i, 1);
+    }
+
+    // Critters bolt for the building line when the dog (or the walker) gets close.
+    for (const c of this.critters) {
+      if (c.state === 'idle') {
+        for (const t of things) {
+          if (Math.abs(t.s - c.s) < 5 && Math.abs(t.x - c.x) < CR.fleeReach) c.state = 'flee';
+        }
+      } else if (c.state === 'flee') {
+        c.fleeT += dt;
+        c.s += CR.fleeSpeed * 0.7 * dt;
+        const out = Math.sign(c.x) * (ST.buildingLine + 0.4);
+        c.x += Math.max(-CR.fleeSpeed * dt, Math.min(CR.fleeSpeed * dt, out - c.x));
+        if (c.fleeT > 0.9) c.state = 'gone';
+      }
+    }
+    for (let i = this.critters.length - 1; i >= 0; i--) {
+      const c = this.critters[i];
+      if (c.state === 'gone' || c.s < humanS - 20) this.critters.splice(i, 1);
     }
   }
 

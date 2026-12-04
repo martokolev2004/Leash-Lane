@@ -153,6 +153,7 @@ export class HomeUi {
           h('h4', {}, j.title),
           h('p', { class: 'quote' }, `“${j.line}” — ${j.client}`),
           h('p', { class: 'meta' }, `${S.jobs.to(j.destination)} · ${S.jobs.withDog(DOGS[j.dog].name)} · ${S.jobs.reward(j.cash, j.rep)}`),
+          j.kind === 'trial' || j.kind === 'supply' ? '' : levelTag(j.level ?? 1),
           block ? h('p', { class: 'note bad' }, S.jobs.blocked[block]) : '',
           this.btn(S.jobs.start, () => this.actions.takeJob(j), { disabled: !!block, primary: !block && i === 0, id: `job-${j.id}`, small: true }),
         );
@@ -333,4 +334,14 @@ export class HomeUi {
     this.lastB = b;
     this.render(b, save);
   }
+}
+
+/** Three dots and a name for how busy the streets are on a job. */
+export function levelTag(level: 1 | 2 | 3): HTMLElement {
+  return h(
+    'p',
+    { class: `level level-${level}`, title: S.jobs.levelHint },
+    h('span', { class: 'level-dots', 'aria-hidden': 'true' }, ...[1, 2, 3].map((i) => h('span', { class: i <= level ? 'on' : '' }))),
+    S.jobs.levels[level - 1],
+  );
 }

@@ -147,7 +147,7 @@ export function jobLayoutSource(job: Job, seed: number, life = true): { source: 
   const rand = makeRng(seed);
   const middle = ['green_gate', 'bakery_corner', 'crates', 'scaffold', 'cafe_turn', 'quiet_straight', 'park_edge'];
   const steps: LayoutStep[] = [{ segment: 'apartment_street' }];
-  const count = 3;
+  const count = 2 + (job.level ?? 1);
   let last = '';
   if (job.kind === 'paidWalk') {
     steps.push({ segment: 'park_edge' });

@@ -54,9 +54,9 @@ The player never runs "somewhere" for no reason. Every outing is a job from the 
 
 | Job | Why you go out | Destination | Reward |
 | --- | --- | --- | --- |
-| Delivery | A customer ordered an item and can't come in | Their address (finish banner shows it) | Item price + €4, +1 reputation; one unit leaves stock |
+| Delivery | A customer ordered an item and can't come in | Their address (finish banner shows it) | Item price + €4 (+€5 per level above quiet), +1 reputation (+2 at rush hour); one unit leaves stock |
 | Supply run | You paid the supplier; the boxes wait at the market | Market Square | The order goes onto the shelves |
-| Paid walk | An owner is busy and pays for a walk | City Park | €12, +1 reputation |
+| Paid walk | An owner is busy and pays for a walk | City Park | €12 (+€5 per level above quiet), +1 reputation |
 | Trial walk | Nadia wants to see how you handle Milo | Market Square | Milo comes to daycare and can be walked |
 | Evening walk (Free Run) | Just you and a dog | Nowhere: as far as you like | Flyers and personal bests |
 
@@ -114,6 +114,22 @@ The shape of the leash (sag versus straight versus trembling) carries the inform
 4. **Decision.** If the walker follows, the dog leads them into the opening. If the walker steers firmly away while the leash is tight, the dog *digs in*: it moves away from what it wants at only half speed, so steering hard against it can push the leash into the grip warning. After its *persistence* time the dog gives up and follows the walker's line. Holding a line against a stubborn dog takes modulation: steer away, and ease off when the leash starts to tremble.
 5. **Commit.** A few metres before a wall splits the street, the dog picks a side. It keeps its own choice if the walker is within 1.4 m of that corridor; otherwise it follows the walker. Neither actor ever teleports.
 6. **Consequence.** If you arrive at a wall front, kiosk or gatepost, you clip it: a light hit, a stumble, and a slide to the dog's side. If you and the dog end up on opposite sides of a wall, the leash snags and you lose your grip.
+
+### 4.2.1 Bolting for a cat or squirrel [Shipped]
+Interests are the dog's plans. Cats and squirrels are its impulses, and they are the one time the dog drags you **into the street**.
+- **Where:** cats and squirrels sit by the buildings on both sidewalks (`StreetLife.critters`). Only one **across the street** sets the dog off; one on your own side just runs away as you pass.
+- **Spot (0.5 s):** about 17 m ahead the dog freezes, stares and barks. A red prompt shows the key that holds it back (for example **D →** when the cat is on the left).
+- **Bolt:** the dog runs straight at the critter at 1.9× its sideways speed and pulls 1.8× as hard. It ignores traffic and squeezes between parked cars. A walker who does nothing is dragged off the kerb, into a parked car or a lane.
+- **Hold back:** steer away from the critter while the leash is tight. The walker *braces*: heels dug in, barely moving sideways. The leash stops the dog instead of the walker, and the grip lasts twice as long. After 0.4 s (your dog) or 0.55 s (Milo, more stubborn) the dog gives up, trots straight back and stays calm for 2.5 s. Results show how many bolts you held back.
+- **Otherwise:** the critter runs off when the dog gets close, or the bolt ends after 4 s. A dog left in the road comes home through the first short gap between parked cars. It doesn't cost you your grip while it waits calmly for that gap.
+- **Per dog:** `chase.chance` (your dog 0.9, Milo 0.7) and `chase.hold` in `src/content/dogs.ts`. Timings are in `TUNING.critters`.
+
+### 4.2.2 Difficulty [Shipped]
+Runs have a difficulty from 0 to 1 (`TUNING.difficulty`). It adds up to +0.9 m/s pace and +70% traffic, more pedestrians, and brings cats and squirrels about twice as often (every 120 m → 55 m).
+- **Jobs** have a level shown on the job board: *Quiet streets*, *Busy streets* and *Rush hour*. A higher level means a longer route (one more segment per level) and +€5 pay per level. Rush-hour deliveries also give +2 reputation.
+- The first day is always quiet. Busier jobs start appearing from day 2, and rush hour from day 4. Each day in business adds a little difficulty too, up to +0.25.
+- **Free Run** ramps from 0 to 1 over 1,400 m, on top of its pace ramp.
+- **Clean-walk tip:** a paid job finished without a single stumble earns a tip of €2 + level.
 
 ### 4.3 Tuning
 All values are in `src/config/tuning.ts` (`leash`, `human`, `collision`, `camera`) and `src/content/dogs.ts` (per dog). Preview distance, leash response, dog pace and recovery window are independent. Starting values:
@@ -193,10 +209,10 @@ The walker starts on the right sidewalk and can walk on either one.
 
 **Traffic rules (`src/core/traffic.ts`):**
 - Cars spawn ahead at 6–9 m/s with a gap set by segment density.
-- A car brakes hard for anything in its lane: the dog, the walker, a stopped car. It honks when it brakes for you or your dog, and its brake lights show.
+- A car brakes hard for anything in its lane: the dog, the walker, a stopped car. It honks when it brakes for you or your dog, its tyres screech, and its brake lights show.
 - You can still run into a stopped car, or step in front of a moving one closer than its braking distance.
 
-**The dog and traffic:** the dog is always safe.
+**The dog and traffic:** on its own the dog is careful. The exception is a cat or squirrel across the street (§4.2.1).
 - It only steps off the kerb when the whole crossing is clear: a gap in the near parking strip, no car reaching the lanes within 2.4 s, and a gap in the far strip where it will arrive.
 - If a car comes while it is in a lane, it hurries out at 2.5× its usual sideways speed.
 - It never walks through parked cars, hydrants, bins or people. It goes around them, or waits.

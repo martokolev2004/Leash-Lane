@@ -5,6 +5,7 @@ import type { RunResult } from '../core/progression';
 import type { SaveData } from '../core/save';
 import type { PromptKey } from '../core/types';
 import { h, keycap } from './dom';
+import { levelTag } from './homeUi';
 
 export interface UiActions {
   play(): void;
@@ -63,7 +64,7 @@ export class Ui {
   showHud(on: boolean): void {
     this.hud.hidden = !on;
     if (!on) {
-      this.promptEl.classList.remove('show');
+      this.promptEl.classList.remove('show', 'alert');
       this.vignette.classList.remove('warn');
     }
   }
@@ -85,10 +86,30 @@ export class Ui {
 
   showPrompt(key: PromptKey, duration: number): void {
     const p = S.prompts[key];
+    this.promptEl.classList.remove('alert');
     this.promptEl.replaceChildren(h('div', { class: 'prompt-keys' }, ...p.keys.map(keycap)), h('div', { class: 'prompt-text' }, p.text));
     this.promptEl.classList.add('show');
     window.clearTimeout(this.promptTimer);
     this.promptTimer = window.setTimeout(() => this.promptEl.classList.remove('show'), duration * 1000);
+  }
+
+  /** Urgent, red: the dog is about to bolt. Stays until cleared. */
+  showAlert(keys: string[], text: string, sub: string): void {
+    window.clearTimeout(this.promptTimer);
+    this.promptEl.replaceChildren(
+      h('div', { class: 'prompt-keys' }, ...keys.map(keycap)),
+      h('div', { class: 'prompt-text' }, h('div', {}, text), h('div', { class: 'prompt-sub' }, sub)),
+    );
+    this.promptEl.classList.add('show', 'alert');
+  }
+
+  clearAlert(text?: string): void {
+    if (!this.promptEl.classList.contains('alert')) return;
+    this.promptEl.classList.remove('alert');
+    if (text) {
+      this.promptEl.replaceChildren(h('div', { class: 'prompt-text' }, text));
+      this.promptTimer = window.setTimeout(() => this.promptEl.classList.remove('show'), 1200);
+    } else this.promptEl.classList.remove('show');
   }
 
   toast(text: string, seconds = 6): void {
@@ -171,6 +192,8 @@ export class Ui {
       ),
       ...lines.map((l) => h('blockquote', {}, `“${l}”`)),
       h('p', { class: 'goal' }, S.home.jobs.goal(job.destination)),
+      job.kind === 'delivery' || job.kind === 'paidWalk' ? levelTag(job.level ?? 1) : '',
+      job.kind === 'delivery' || job.kind === 'paidWalk' ? h('p', { class: 'meta' }, `${S.home.jobs.levelHint} ${S.home.jobs.cleanTip}`) : '',
       h(
         'div',
         { class: 'menu row' },
@@ -271,6 +294,7 @@ export class Ui {
       notes.push(h('p', { class: 'note unlock', id: 'res-unlock' }, R.introUnlock));
     }
     if (r.info.job && r.info.mode === 'job') notes.push(h('p', { class: `note ${r.jobSuccess ? 'good' : 'bad'}`, id: 'res-job' }, r.jobSuccess ? `${R.jobDone}: ${r.info.job.title}` : `${R.jobFailed}: ${r.info.job.title}`));
+    if (r.outcome.darts) notes.push(h('p', { class: `note ${r.outcome.dartsHeld === r.outcome.darts ? 'good' : ''}`, id: 'res-held' }, R.heldBack(r.outcome.dartsHeld ?? 0, r.outcome.darts)));
     for (const m of r.shopMessages) if (!(r.info.mode === 'trial' && m.startsWith('Nadia'))) notes.push(h('p', { class: 'note' }, m));
     if (saveFailed) notes.push(h('p', { class: 'note bad' }, R.saveError));
 

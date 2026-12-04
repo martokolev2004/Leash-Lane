@@ -30,6 +30,13 @@ export interface DogProfile {
   noticeDistance: Record<InterestKind, number>;
   /** Interest weight per kind. Below 0.5 the dog only glances. */
   interest: Record<InterestKind, number>;
+  /** Chasing cats and squirrels across the street. */
+  chase: {
+    /** Chance (0..1) that the dog bolts for a critter it spots across the street. */
+    chance: number;
+    /** Seconds of holding back (tight leash, steering away) that stop a bolt. */
+    hold: number;
+  };
   /** Idle sideways wander amplitude (metres). */
   wander: number;
   /** Body radius for clamping against walls. */
@@ -43,7 +50,7 @@ export const DOGS: Record<DogId, DogProfile> = {
     id: 'mixed',
     name: 'Your dog',
     breed: 'Mixed breed',
-    habit: 'Spots open gates and every fire hydrant. Pulls hard, but gives up quickly if you hold your line.',
+    habit: 'Spots open gates, every fire hydrant and every cat. Pulls hard, but gives up quickly if you hold your line.',
     pace: 7.0,
     lateralSpeed: 3.4,
     pullStrength: 1.0,
@@ -52,6 +59,7 @@ export const DOGS: Record<DogId, DogProfile> = {
     cueTime: 0.7,
     noticeDistance: { opening: 34, scent: 16, marker: 22 },
     interest: { opening: 1.0, scent: 0.4, marker: 0.9 },
+    chase: { chance: 0.9, hold: 0.4 },
     wander: 0.45,
     radius: 0.25,
     height: 0.62,
@@ -69,6 +77,7 @@ export const DOGS: Record<DogId, DogProfile> = {
     cueTime: 0.5,
     noticeDistance: { opening: 22, scent: 46, marker: 18 },
     interest: { opening: 0.55, scent: 1.0, marker: 0.7 },
+    chase: { chance: 0.7, hold: 0.55 },
     wander: 0.3,
     radius: 0.2,
     height: 0.42,

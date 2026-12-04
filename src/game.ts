@@ -8,6 +8,7 @@ import { Bot, type BranchPolicy } from './core/autopilot';
 import {
   buyYardItem,
   giveTreat,
+  jobDifficulty,
   moveYardItem,
   nextPhase,
   placeOrder,
@@ -275,7 +276,8 @@ export class Game {
       source = freeRunSource(seed);
     }
     const route = new Route(source);
-    this.sim = new RunSim({ route, dog: DOGS[req.dog], mode: req.mode, tutorial: req.tutorial, seed });
+    const difficulty = req.job && this.business ? jobDifficulty(req.job, this.business.day) : 0;
+    this.sim = new RunSim({ route, dog: DOGS[req.dog], mode: req.mode, tutorial: req.tutorial, seed, difficulty });
     this.runInfo = { runId, mode: req.mode, dog: req.dog, map: 'neighborhood', layoutId, seed, job: req.job };
     if (this.debugBot) this.debugBot = new Bot(this.debugBot.policy);
     this.result = null;
@@ -315,6 +317,7 @@ export class Game {
     this.input.active = false;
     this.input.clear();
     this.ui.setWarning(false);
+    this.ui.clearAlert();
     this.ui.pause();
   }
 
@@ -524,6 +527,23 @@ export class Game {
         case 'honk':
           this.sfx.honk();
           break;
+        case 'screech':
+          this.sfx.screech();
+          break;
+        case 'dartCue':
+          this.sfx.bark(sim.dogProfile.id === 'beagle', true);
+          this.ui.showAlert(e.away > 0 ? ['D', '→'] : ['A', '←'], STRINGS.dart.cue(e.critter), STRINGS.dart.hold);
+          break;
+        case 'dartGo':
+          this.sfx.bark(sim.dogProfile.id === 'beagle', true);
+          break;
+        case 'dartHeld':
+          this.sfx.good();
+          this.ui.clearAlert(STRINGS.dart.held);
+          break;
+        case 'dartEnd':
+          this.ui.clearAlert();
+          break;
         case 'prompt':
           this.ui.showPrompt(e.key, TUNING.tutorial.promptDuration);
           break;
@@ -547,6 +567,9 @@ export class Game {
       label: sim.ended.label,
       distance: sim.ended.distance,
       treats: sim.ended.treats,
+      hits: sim.hits,
+      darts: sim.darts,
+      dartsHeld: sim.dartsHeld,
     });
     if (sim.ended.reason === 'finish') this.sfx.finish();
     else if (sim.ended.reason !== 'release') this.sfx.fail();

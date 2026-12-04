@@ -90,7 +90,11 @@ export interface Job {
   rep: number;
   /** Delivery: one unit leaves stock on success. */
   item?: ItemId;
+  /** 1 quiet streets .. 3 rush hour: faster pace, more traffic, more cats. Longer route, better pay. */
+  level?: JobLevel;
 }
+
+export type JobLevel = 1 | 2 | 3;
 
 /** Daycare clients. Their dogs stay in the yard and are collected in the afternoon. */
 export interface DaycareClientDef {

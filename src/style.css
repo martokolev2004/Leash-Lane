@@ -859,3 +859,61 @@ blockquote {
 .pip.on {
   background: var(--green);
 }
+
+/* The dog is about to bolt: an urgent red prompt that stays until it is over. */
+.prompt.alert {
+  background: rgba(179, 50, 42, 0.92);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85), 0 10px 30px rgba(0, 0, 0, 0.35);
+  animation: alert-pulse 0.5s ease-in-out infinite alternate;
+}
+.prompt-sub {
+  font-size: 17px;
+  font-weight: 600;
+  opacity: 0.92;
+}
+@keyframes alert-pulse {
+  from {
+    transform: translate(-50%, 0) scale(1);
+  }
+  to {
+    transform: translate(-50%, 0) scale(1.05);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prompt.alert {
+    animation: none;
+  }
+}
+
+/* How busy the streets are on a job. */
+.level {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.level-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+.level-dots span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #d8d0bf;
+}
+.level-dots span.on {
+  background: var(--green);
+}
+.level-2 .level-dots span.on {
+  background: #d98a1f;
+}
+.level-3 .level-dots span.on {
+  background: var(--brick);
+}
+.level-3 {
+  color: var(--brick);
+}
